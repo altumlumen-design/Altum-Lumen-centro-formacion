@@ -4,6 +4,7 @@
   const CATALOG_VERSION = '3.2';
   let filterState = 'active';
   let searchValue = '';
+  let previousCards = '';
 
   function escapeHtml(value) {
     return String(value || '')
@@ -21,23 +22,13 @@
   }
 
   function clearFastBoot() {
-    document.querySelectorAll('style[data-altum-fast-boot]').forEach((node) => node.remove());
+    document.documentElement.classList.remove('portal-restoring');
   }
 
   function runInBackground(task) {
     const runner = () => Promise.resolve().then(task).catch(() => {});
     if ('requestIdleCallback' in window) window.requestIdleCallback(runner, { timeout: 1100 });
     else window.setTimeout(runner, 180);
-  }
-
-  function loadPortalUxStyles() {
-    document.body.classList.add('portal-ux-ready');
-    if (document.querySelector('link[data-altum-portal-ux]')) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'aula-portal-ux.css?v=20261017-aula347-sections-r2';
-    link.dataset.altumPortalUx = '20261017-aula347-sections-r2';
-    document.head.appendChild(link);
   }
 
   function addLoginEnhancements() {
@@ -166,14 +157,14 @@
     const assigned = courseCatalog(session);
     document.getElementById('courseCount').textContent = `${assigned.length} ${assigned.length === 1 ? 'curso asignado' : 'cursos asignados'}`;
 
-    grid.innerHTML = assigned.map((course) => {
+    const cards = assigned.map((course) => {
       const state = courseState(course), archived = state === 'archive';
       const description = course.description || 'Aula académica disponible para participantes matriculados.';
       const area = course.area || 'Formación especializada';
       const duration = course.duration || 'Consultar programa';
       return `<article class="portal-course-card ${archived ? 'portal-course-archive' : ''}" data-course-id="${escapeHtml(course.id)}" data-course-state="${state}" data-search="${escapeHtml(normalize(`${course.title} ${course.shortTitle} ${course.area} ${course.type}`))}">
         <div class="portal-course-image">
-          <img src="${escapeHtml(course.flyer || 'logo-centro-formacion.jpg')}" alt="Portada de ${escapeHtml(course.shortTitle || course.title)}" loading="lazy">
+          <img src="${escapeHtml(course.flyer || 'logo-centro-formacion.jpg')}" alt="" loading="lazy" decoding="async">
           <span class="portal-status ${archived ? 'is-closed' : 'is-active'}">${escapeHtml(statusLabel(course))}</span>
         </div>
         <div class="portal-course-body">
@@ -186,6 +177,10 @@
         </div>
       </article>`;
     }).join('');
+    if (cards !== previousCards) {
+      grid.innerHTML = cards;
+      previousCards = cards;
+    }
 
     empty.hidden = assigned.length !== 0;
     renderToolbar(assigned);
@@ -293,6 +288,7 @@
 
   async function refreshDashboard(session) {
     const refreshed = await window.AltumAuth.refreshSession(session, { force: true });
+    if (window.AltumAuth.getSession()?.token !== (refreshed.session?.token || session.token)) return;
     if (refreshed.ok) updateDashboardData(refreshed.session);
     else if (window.AltumAuth.isDefinitiveSessionFailure(refreshed)) {
       window.AltumAuth.clearSession();
@@ -301,7 +297,7 @@
   }
 
   async function initPortal() {
-    loadPortalUxStyles(); addLoginEnhancements();
+    addLoginEnhancements();
     const form = document.getElementById('loginForm'), error = document.getElementById('loginError'), submit = document.getElementById('loginSubmit');
     const params = new URLSearchParams(window.location.search);
     const switchAccount = params.get('reiniciar') === '1';

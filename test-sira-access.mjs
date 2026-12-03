@@ -8,7 +8,7 @@ const html = read('sira-acceso.html');
 const config = read('aula-config.js');
 const bridge = read('sira-bridge.js');
 const endpoint = 'https://script.google.com/macros/s/AKfycbysdGK_9D_nDDrhj6pa53_4H6eOT0U3k_KBqZ1iX_Co7oTCvdEAqnE5Sac1ZRAugfZo/exec';
-const release = '20261115-sira-3770-r2';
+const release = '20261203-sira-3770-r1';
 const pageUrl = 'https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/sira-acceso.html';
 const parsed = new JSDOM(html, { url: pageUrl });
 const blocks = [...parsed.window.document.querySelectorAll('script:not([src])')];
@@ -80,7 +80,19 @@ function createUi(role) {
       case 'getTeacherCareerProfile': return career;
       case 'getTeacherCourseCore': return { ...course(), evaluationsLoading: true };
       case 'getTeacherCourseEvaluations': return { evaluations: [] };
-      case 'getAulaCourseManager': return course();
+      case 'getAulaCourseManager': {
+        assert.equal(values[1]?.coreOnly, true, 'El gestor debe abrir con sesiones primero.');
+        return {...course(), sections:{access:false, exams:false}};
+      }
+      case 'getAulaCourseManagerSection62': {
+        const [programId, section] = values;
+        assert.equal(programId, program.id);
+        assert.ok(section === 'access' || section === 'exams');
+        const common={programId, courseId:'course-test', section};
+        return section==='access'
+          ? {...common, registration:{title:'Formulario de prueba',accepting:true}, teachers:[],availableTeachers:[]}
+          : {...common, evaluations:[]};
+      }
       case 'getBootstrap': return { dashboard, programs: [program] };
       case 'getDashboard': return dashboard;
       case 'listPrograms': return [program];
@@ -161,6 +173,20 @@ for (const role of ['DOCENTE', 'OPERADOR']) {
       await waitFor(() => calls.some(call => call.method === 'siraApi' && call.args[1] === 'getBootstrap'), 'el inicio del operador');
       await window.openCourseManager(program.id);
       assert.ok(window.document.getElementById('view-teacher').classList.contains('hidden'));
+      assert.equal(calls.filter(call => call.args[1] === 'getAulaCourseManagerSection62').length, 0);
+      assert.equal(calls.filter(call => call.args[1] === 'listPrograms').length, 0);
+      const access = window.document.querySelector('[data-ux-target="access"]');
+      const exams = window.document.querySelector('[data-ux-target="exams"]');
+      const date = window.document.querySelector('.aula-mgr-date');
+      date.value = '2026-12-14';
+      window.uxSwitchPane_(access);
+      window.uxSwitchPane_(access);
+      await waitFor(() => window.document.querySelector('[data-ux-pane="access"]').textContent.includes('Formulario de prueba'), 'el formulario cargado al abrir Inscripción');
+      assert.equal(date.value, '2026-12-14', 'La carga de Inscripción debe preservar cambios en las sesiones.');
+      window.uxSwitchPane_(exams);
+      await waitFor(() => window.document.querySelector('[data-ux-pane="exams"] h4')?.textContent === 'Evaluaciones', 'la evaluación al abrir su pestaña');
+      const sectionCalls = calls.filter(call => call.args[1] === 'getAulaCourseManagerSection62');
+      assert.deepEqual(sectionCalls.map(call => call.args[2][1]), ['access', 'exams']);
     }
     const form = window.document.querySelector(role === 'DOCENTE' ? 'form.teacher-aula-session' : '#aulaManagerSessions form');
     assertAnnexRows(form, 3, 3);

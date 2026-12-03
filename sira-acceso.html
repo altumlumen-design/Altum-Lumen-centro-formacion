@@ -9,7 +9,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="sira-source-sha256" content="588b47f2d3c3af0944c7ad885063791d9fd051cbc98d6f47f48b8e56cbc91033">
+  <meta name="sira-source-sha256" content="300e69b9153a0f4f8bc09ca63c9ba4433a89c0a4ee6208b59ce9f4e44067ff6c">
   <title>SIRA 3.7.70 | Centro de Formación y Capacitación Profesional</title>
   <meta name="description" content="SIRA · Sistema Institucional de Registros Académicos de ALTUM LUMEN S.A.C. Acceso institucional para personal autorizado.">
   <link rel="canonical" href="https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/sira-acceso.html">
@@ -227,8 +227,8 @@
 }
 
 </style>
-  <script src="aula-config.js?v=20261115-sira-3770-r2"></script>
-  <script src="sira-bridge.js?v=20261115-sira-3770-r2"></script>
+  <script src="aula-config.js?v=20261203-sira-3770-r1"></script>
+  <script src="sira-bridge.js?v=20261203-sira-3770-r1"></script>
 </head>
 
 <body>
@@ -507,7 +507,10 @@ function showView(v,btn){
   const titles={dashboard:'Inicio',students:'Alumnos',programs:'Programas',payments:'Pagos',finance:'Finanzas',teachers:'Docentes',peda:'PEDA',trash:'Papelera'};
   $('viewTitle').textContent=titles[v]||'SIRA';
   if(v==='students')loadStudents();
-  if(v==='programs')renderPrograms();
+  if(v==='programs'){
+    renderPrograms();
+    if(BOOT)ensureProgramsFull_(false).catch(e=>console.warn('PROGRAMAS',e));
+  }
   if(v==='payments')loadPayments();
   if(v==='finance')loadFinance(true);
   if(v==='teachers')loadTeachersAdmin_(false);
@@ -518,27 +521,43 @@ function showView(v,btn){
 
 function applyDashboard(d){$('kStudents').textContent=d.totalStudents;$('kEnrollments').textContent=d.totalEnrollments;$('kMonth').textContent=money(d.monthIncome);$('kIncome').textContent=money(d.totalIncome);$('topPrograms').innerHTML=(d.topPrograms||[]).map(p=>`<div class="list-row"><div><div class="name">${esc(p.name)}${p.edition?' · Ed. '+esc(p.edition):''}</div></div><b>${p.students}</b></div>`).join('')||'<div class="empty-compact">Sin datos.</div>';$('recentActivity').innerHTML=(d.recent||[]).map(a=>`<div class="list-row"><div><div class="name">${esc(a.action)} · ${esc(a.entity)}</div><div class="tiny muted">${esc(a.detail||'')} · ${esc(a.user||'')}</div></div></div>`).join('')||'<div class="empty-compact">Sin actividad.</div>'}
 let __programsFullLoaded=false,__programsFullPromise=null,__deferredMaintenanceScheduled=false;
-function scheduleDeferredMaintenance_(){if(__deferredMaintenanceScheduled||!TOKEN)return;__deferredMaintenanceScheduled=true;setTimeout(()=>{if(!TOKEN)return;gs('runDeferredBootstrapMaintenance').catch(e=>console.warn('MANTENIMIENTO_DIFERIDO',e));},10000)}
+function scheduleDeferredMaintenance_(){
+  const identity=siraSessionIdentity_();
+  if(__deferredMaintenanceScheduled||!identity)return;
+  __deferredMaintenanceScheduled=true;
+  setTimeout(()=>{
+    if(!siraSessionCurrent_(identity))return;
+    gs('runDeferredBootstrapMaintenance').catch(e=>console.warn('MANTENIMIENTO_DIFERIDO',e));
+  },15000);
+}
 async function ensureProgramsFull_(force=false){
   if(__programsFullPromise)return __programsFullPromise;
   if(__programsFullLoaded&&!force)return programsCache;
-  __programsFullPromise=(async()=>{
+  const identity=siraSessionIdentity_(),work=(async()=>{
     const full=await gs('listPrograms');
+    if(!siraSessionCurrent_(identity))return [];
     programsCache=full||[];__programsFullLoaded=true;fillProgramFilters();renderPrograms();
     // Aula se enriquece después de que Programas ya es utilizable.
-    try{await enrichProgramsWithAula_();fillProgramFilters();renderPrograms();scheduleHistoricalAulaSync_()}catch(e){console.warn('AULA_ENRIQUECIMIENTO',e)}
+    try{
+      await enrichProgramsWithAula_();
+      if(!siraSessionCurrent_(identity))return [];
+      fillProgramFilters();renderPrograms();scheduleHistoricalAulaSync_();
+    }catch(e){console.warn('AULA_ENRIQUECIMIENTO',e)}
     return programsCache;
   })();
-  try{return await __programsFullPromise}finally{__programsFullPromise=null}
+  __programsFullPromise=work;
+  try{return await work}finally{if(__programsFullPromise===work)__programsFullPromise=null}
 }
-function scheduleProgramsFullLoad_(){setTimeout(()=>ensureProgramsFull_(false).catch(e=>console.warn('PROGRAMAS_DIFERIDOS',e)),120)}
 async function refreshAll(showWelcome=false){
+  const identity=siraSessionIdentity_();
   try{
-    const b=await gs('getBootstrap');BOOT=b;applyDashboard(b.dashboard);programsCache=b.programs||[];__programsFullLoaded=false;fillProgramFilters();renderPrograms();
-    // El dashboard ya está pintado. El resto continúa sin bloquear la experiencia.
-    scheduleProgramsFullLoad_();scheduleDeferredMaintenance_();
-    if(showWelcome)setTimeout(()=>{const dash=$('view-dashboard');if(dash&&!dash.classList.contains('hidden')&&!$('modalHost').innerHTML)showSystemWelcome()},180);
-  }catch(e){toast(e.message,true)}
+    const b=await gs('getBootstrap');
+    if(!siraSessionCurrent_(identity))return;
+    BOOT=b;applyDashboard(b.dashboard);programsCache=b.programs||[];__programsFullLoaded=false;fillProgramFilters();renderPrograms();
+    if(!$('view-programs').classList.contains('hidden'))ensureProgramsFull_(false).catch(e=>console.warn('PROGRAMAS',e));
+    scheduleDeferredMaintenance_();
+    if(showWelcome)setTimeout(()=>{const dash=$('view-dashboard');if(siraSessionCurrent_(identity)&&dash&&!dash.classList.contains('hidden')&&!$('modalHost').innerHTML)showSystemWelcome()},180);
+  }catch(e){if(siraSessionCurrent_(identity))toast(e.message,true)}
 }
 async function refreshDashboard(){try{applyDashboard(await gs('getDashboard'))}catch(e){toast(e.message,true)}}
 const __AULA_LEGACY_IDS=Object.freeze({
@@ -555,11 +574,14 @@ function aulaProgramFallback_(p){
   return {programId:p?.id||'',linked:Boolean(id),enabled:Boolean(id),dynamic:false,courseId:id,title:'',area:'',description:'',coverUrl:'',state:'Abierto',durationText:'',scheduleText:'',zoomUrl:'',sessions:[]};
 }
 async function enrichProgramsWithAula_(){
+  const identity=siraSessionIdentity_();
   try{
     const aulaRows=await gs('listAulaProgramConfigs'),byProgram={};
+    if(!siraSessionCurrent_(identity))return;
     (aulaRows||[]).forEach(a=>byProgram[a.programId]=a);
     programsCache.forEach(p=>p.aula=byProgram[p.id]||aulaProgramFallback_(p));
   }catch(err){
+    if(!siraSessionCurrent_(identity))return;
     console.warn('Aula Virtual no disponible para administración:',err);
     programsCache.forEach(p=>p.aula=aulaProgramFallback_(p));
   }
@@ -901,7 +923,7 @@ function aulaManagerEvaluationStatus_(e){
 function aulaManagerTeachersHtml_(d){const assigned=d.teachers||[],available=d.availableTeachers||[];return `<div class="aula-manager-section"><div class="aula-manager-section-head"><div><h4>Docentes del curso</h4><p>Crea o asigna usuarios DOCENTE. Solo podrán subir/reemplazar material PDF y diseñar evaluaciones de este curso.</p></div></div><div class="info" style="margin-bottom:10px">El docente ingresa al mismo SIRA con su usuario y contraseña. Puede cambiar su propia contraseña. No tendrá acceso a alumnos, pagos, Finanzas, Campañas, PEDA ni certificados.</div>${assigned.length?`<div class="table-zone"><table><thead><tr><th>Docente</th><th>Usuario</th><th></th></tr></thead><tbody>${assigned.map(t=>`<tr><td><b>${esc(t.name)}</b>${t.email?`<br><small>${esc(t.email)}</small>`:''}</td><td class="cell-code">${esc(t.username)}</td><td><button class="btn danger" onclick="unassignCourseTeacher_('${esc(d.programId)}','${esc(t.userId)}')">Quitar acceso</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="soft-note">Todavía no hay docentes asignados.</div>'}<div class="actions" style="margin-top:10px"><button class="btn primary" onclick="openCreateCourseTeacher_('${esc(d.programId)}')">＋ Crear usuario docente</button>${available.length?`<button class="btn secondary" onclick="openAssignCourseTeacher_('${esc(d.programId)}')">Asignar docente existente</button>`:''}</div></div>`;}
 function openCreateCourseTeacher_(programId){modal(`<div class="modal-head"><div><h3>Crear usuario docente</h3><small>Se asignará inmediatamente a este curso.</small></div><button class="close" onclick="openCourseManager('${esc(programId)}')">×</button></div><div class="modal-body"><div class="info">El docente podrá cambiar su contraseña después de ingresar. Su acceso estará limitado a material PDF y diseño de evaluación de los cursos asignados.</div><div class="form-grid"><div class="field full"><label>Nombre completo</label><input id="teacherName" class="input" placeholder="Nombre y apellidos"></div><div class="field"><label>Usuario</label><input id="teacherUsername" class="input" placeholder="docente.apellido" autocomplete="off"><small>Letras, números, punto, guion o guion bajo.</small></div><div class="field"><label>Correo (opcional)</label><input id="teacherEmail" class="input" type="email"></div><div class="field"><label>Contraseña inicial</label><input id="teacherPassword" class="input" type="password" autocomplete="new-password"></div><div class="field"><label>Repetir contraseña</label><input id="teacherPassword2" class="input" type="password" autocomplete="new-password"></div></div><div class="form-actions"><button class="btn ghost" onclick="openCourseManager('${esc(programId)}')">Cancelar</button><button class="btn primary" onclick="createCourseTeacher_('${esc(programId)}')">Crear y asignar</button></div></div>`,true)}
 async function createCourseTeacher_(programId){const p=$('teacherPassword').value,p2=$('teacherPassword2').value;if(p.length<8)return toast('La contraseña debe tener al menos 8 caracteres.',true);if(p!==p2)return toast('Las contraseñas no coinciden.',true);loading(true,'Creando usuario docente…');try{const r=await gs('createCourseTeacher',programId,{name:$('teacherName').value,username:$('teacherUsername').value,email:$('teacherEmail').value,password:p});toast('Docente creado y asignado: '+r.teacher.username);await openCourseManager(programId)}catch(e){toast(e.message,true)}finally{loading(false)}}
-async function openAssignCourseTeacher_(programId){loading(true,'Cargando docentes…');try{const d=await gs('getAulaCourseManager',programId),rows=d.availableTeachers||[];if(!rows.length)return toast('No hay otros usuarios DOCENTE disponibles para asignar.');modal(`<div class="modal-head"><div><h3>Asignar docente existente</h3><small>${esc(d.programName)}</small></div><button class="close" onclick="openCourseManager('${esc(programId)}')">×</button></div><div class="modal-body"><div class="field"><label>Docente</label><select id="existingTeacher" class="input">${rows.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${esc(t.username)}</option>`).join('')}</select></div><div class="form-actions"><button class="btn ghost" onclick="openCourseManager('${esc(programId)}')">Cancelar</button><button class="btn primary" onclick="assignCourseTeacher_('${esc(programId)}')">Asignar</button></div></div>`)}catch(e){toast(e.message,true)}finally{loading(false)}}
+async function openAssignCourseTeacher_(programId){loading(true,'Cargando docentes…');try{const current=window.__AULA_MANAGER,access=current?.programId===programId&&current?.sections?.access?current:await gs('getAulaCourseManagerSection62',programId,'access'),d={...current,...access},rows=d.availableTeachers||[];if(!rows.length)return toast('No hay otros usuarios DOCENTE disponibles para asignar.');modal(`<div class="modal-head"><div><h3>Asignar docente existente</h3><small>${esc(d.programName)}</small></div><button class="close" onclick="openCourseManager('${esc(programId)}')">×</button></div><div class="modal-body"><div class="field"><label>Docente</label><select id="existingTeacher" class="input">${rows.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${esc(t.username)}</option>`).join('')}</select></div><div class="form-actions"><button class="btn ghost" onclick="openCourseManager('${esc(programId)}')">Cancelar</button><button class="btn primary" onclick="assignCourseTeacher_('${esc(programId)}')">Asignar</button></div></div>`)}catch(e){toast(e.message,true)}finally{loading(false)}}
 async function assignCourseTeacher_(programId){const id=$('existingTeacher')?.value;if(!id)return;loading(true,'Asignando docente…');try{await gs('assignCourseTeacher',programId,id);toast('Docente asignado.');await openCourseManager(programId)}catch(e){toast(e.message,true)}finally{loading(false)}}
 async function unassignCourseTeacher_(programId,userId){if(!confirm('¿Quitar a este docente del curso? Su usuario seguirá existiendo y podrá conservar otros cursos asignados.'))return;loading(true,'Retirando acceso docente…');try{await gs('unassignCourseTeacher',programId,userId);toast('Acceso retirado para este curso.');await openCourseManager(programId)}catch(e){toast(e.message,true)}finally{loading(false)}}
 function aulaManagerEvaluationCard_(e,programId){
@@ -1001,7 +1023,12 @@ async function toggleAulaEvaluation(programId,evaluationId,open){if(!confirm(ope
 async function openCourseManager(programId){
   const identity=siraSessionIdentity_(),request=perf63OpenSequence_();
   loading(true,'Abriendo gestión del curso…');
-  try{const d=await gs('getAulaCourseManager',programId,{summaryOnly:true});if(!siraSessionCurrent_(identity)||!perf63OpenCurrent_(request))return;window.__AULA_MANAGER=d;modal(aulaManagerModalHtml_(d),true)}catch(e){if(siraSessionCurrent_(identity)&&perf63OpenCurrent_(request))toast(e.message,true)}finally{if(siraSessionCurrent_(identity))loading(false)}
+  try{
+    const d=await gs('getAulaCourseManager',programId,{summaryOnly:true,coreOnly:true});
+    if(!siraSessionCurrent_(identity)||!perf63OpenCurrent_(request))return;
+    window.__AULA_MANAGER=d;modal(aulaManagerModalHtml_(d),true);
+  }catch(e){if(siraSessionCurrent_(identity)&&perf63OpenCurrent_(request))toast(e.message,true)}
+  finally{if(siraSessionCurrent_(identity)&&perf63OpenCurrent_(request))loading(false)}
 }
 async function siraFilePayload_(file){
   if(!file)throw new Error('Selecciona un archivo.');
@@ -1055,7 +1082,7 @@ function aulaAdditionalDownloadBridge_(notice,link,payload){
     notice.__siraDownloadCleanup=cleanup;window.addEventListener('message',receive);
     try{popup=window.open(origin+path+'#'+nonce,'_blank')}catch(_e){}
     if(!popup){cleanup();message.textContent='El navegador bloqueó la ventana. Permite abrirla y vuelve a pulsar Guardar archivo. ';return}
-    message.textContent='Ventana de descarga abierta. Esperando la preparación del archivo. ';
+    message.textContent='Descargando…';
     timer=setTimeout(()=>{cleanup();if(notice.isConnected)message.textContent='La ventana no respondió. Pulsa Guardar archivo para reintentar. ';},90000);
   });
 }
@@ -1064,7 +1091,7 @@ function aulaAdditionalDownloadReady_(slot,payload,requestContext={}){
   if(!window.__aulaAdditionalDownloadObserver){window.__aulaAdditionalDownloadObserver=new MutationObserver(()=>{for(const [url,node] of urls)if(!node.isConnected){node.__siraDownloadCleanup?.();node.__siraPreparedMaterial=null;URL.revokeObjectURL(url);urls.delete(url)}});window.__aulaAdditionalDownloadObserver.observe(document.body,{childList:true,subtree:true});window.addEventListener('pagehide',()=>{for(const [url,node] of urls){node.__siraDownloadCleanup?.();node.__siraPreparedMaterial=null;URL.revokeObjectURL(url)}urls.clear()})}
   const bridge=aulaAdditionalNeedsDownloadBridge_(),url=URL.createObjectURL(blob),notice=document.createElement('div'),message=document.createElement('span'),link=document.createElement('a'),form=slot.closest('form');notice.className='soft-note additional-download-ready';notice.dataset.downloadUrl=url;notice.__siraPreparedMaterial={identity:siraSessionIdentity_(),revision:slot.dataset.additionalRevision||'',slot:slot.dataset.additionalSlot||'',programId:String(form?.querySelector('[name="programId"]')?.value||''),sessionNumber:Number(form?.querySelector('[name="sessionNumber"]')?.value||0),...requestContext,preparedAt:Date.now()};notice.setAttribute('role','status');message.className='additional-download-message';message.textContent=bridge?'Archivo preparado. Pulsa Guardar archivo para descargarlo. ':'Archivo preparado. Si el navegador no muestra la descarga, pulsa ';notice.appendChild(message);link.href=url;link.target='_self';link.download=payload.name||'material';link.textContent='Guardar archivo';link.className='btn ghost';notice.appendChild(link);slot.appendChild(notice);urls.set(url,notice);if(bridge)aulaAdditionalDownloadBridge_(notice,link,payload);else link.click();return url;
 }
-async function aulaOpenAdditional_(button,programId,sessionNumber,slotId){const identity=siraSessionIdentity_(),slot=button?.closest('[data-additional-slot]'),revision=slot?.dataset?.additionalRevision||'',previous=button?.textContent||'Descargar';if(!slot)return;const ready=slot.querySelector('.additional-download-ready'),prepared=ready?.__siraPreparedMaterial,link=ready?.querySelector('a'),age=Date.now()-Number(prepared?.preparedAt),url=ready?.dataset.downloadUrl;if(identity&&revision&&prepared?.identity===identity&&prepared.revision===revision&&prepared.slot===String(slotId)&&slot.dataset.additionalSlot===String(slotId)&&prepared.programId===String(programId)&&prepared.sessionNumber===Number(sessionNumber)&&age>=0&&age<5*60*1000&&ready.isConnected&&link?.href===url&&window.__aulaAdditionalDownloadUrls?.get(url)===ready){try{link.click()}catch(e){toast('Vuelve a pulsar Guardar archivo para descargar el archivo preparado.',true)}return}button.disabled=true;button.textContent='Preparando…';try{const p=await gs('getAulaAdditionalMaterialPayload',programId,Number(sessionNumber),slotId,revision);if(!siraSessionCurrent_(identity)||!slot.isConnected)return;aulaAdditionalDownloadReady_(slot,p,{identity,revision,slot:String(slotId),programId:String(programId),sessionNumber:Number(sessionNumber)})}catch(e){if(siraSessionCurrent_(identity))toast('No se pudo preparar el archivo. '+e.message,true)}finally{button.disabled=false;button.textContent=previous}}
+async function aulaOpenAdditional_(button,programId,sessionNumber,slotId){const identity=siraSessionIdentity_(),slot=button?.closest('[data-additional-slot]'),revision=slot?.dataset?.additionalRevision||'',previous=button?.textContent||'Descargar';if(!slot)return;const ready=slot.querySelector('.additional-download-ready'),prepared=ready?.__siraPreparedMaterial,link=ready?.querySelector('a'),age=Date.now()-Number(prepared?.preparedAt),url=ready?.dataset.downloadUrl;if(identity&&revision&&prepared?.identity===identity&&prepared.revision===revision&&prepared.slot===String(slotId)&&slot.dataset.additionalSlot===String(slotId)&&prepared.programId===String(programId)&&prepared.sessionNumber===Number(sessionNumber)&&age>=0&&age<5*60*1000&&ready.isConnected&&link?.href===url&&window.__aulaAdditionalDownloadUrls?.get(url)===ready){try{link.click()}catch(e){toast('Vuelve a pulsar Guardar archivo para descargar el archivo preparado.',true)}return}button.disabled=true;button.textContent='Descargando…';try{const p=await gs('getAulaAdditionalMaterialPayload',programId,Number(sessionNumber),slotId,revision);if(!siraSessionCurrent_(identity)||!slot.isConnected)return;aulaAdditionalDownloadReady_(slot,p,{identity,revision,slot:String(slotId),programId:String(programId),sessionNumber:Number(sessionNumber)})}catch(e){if(siraSessionCurrent_(identity))toast('No se pudo preparar el archivo. '+e.message,true)}finally{button.disabled=false;button.textContent=previous}}
 async function aulaSaveAdditionalMeta_(button,programId,sessionNumber,slotId,teacherMode){const identity=siraSessionIdentity_(),slot=button?.closest('[data-additional-slot]'),data=aulaAdditionalData_(slot);if(data.title.length<3)return toast('Escribe un nombre visible de al menos 3 caracteres.',true);loading(true,'Guardando nombre y tipo…');try{const r=await gs('saveAulaAdditionalMaterialMeta',programId,Number(sessionNumber),slotId,data);if(!siraSessionCurrent_(identity)||!slot.isConnected)return;aulaRefreshAdditionalSession_(slot,r.additionalMaterials||[],programId,sessionNumber,teacherMode,{item:r.item});toast('Nombre y tipo actualizados.')}catch(e){if(siraSessionCurrent_(identity))toast(e.message,true)}finally{if(siraSessionCurrent_(identity))loading(false)}}
 async function aulaRemoveAdditional_(button,programId,sessionNumber,slotId,teacherMode){const identity=siraSessionIdentity_(),slot=button?.closest('[data-additional-slot]');if(!confirm('¿Retirar este material adicional? Dejará de mostrarse en el Aula y el archivo quedará recuperable en la Papelera de Drive.'))return;const revision=slot?.dataset?.additionalRevision||'';loading(true,'Retirando material adicional…');try{const r=await gs('removeAulaAdditionalMaterial',programId,Number(sessionNumber),slotId,revision);if(!siraSessionCurrent_(identity)||!slot?.isConnected)return;aulaRefreshAdditionalSession_(button,r.additionalMaterials||[],programId,sessionNumber,teacherMode);toast('Material adicional retirado. La secuencia fue reordenada y el archivo permanece recuperable en la Papelera de Drive.')}catch(e){if(siraSessionCurrent_(identity))toast(e.message,true)}finally{if(siraSessionCurrent_(identity))loading(false)}}
 async function saveCourseManager(programId){
@@ -1086,11 +1113,11 @@ async function saveCourseManager(programId){
   if(whatsappState==='REGISTRADO'&&!/^https:\/\/(?:chat\.)?whatsapp\.com\//i.test(whatsappUrl)&&!/^https:\/\/wa\.me\//i.test(whatsappUrl))return ux64CourseError_('Registra un enlace válido de WhatsApp o cambia el estado a Pendiente / No corresponde.','#aulaMgrWhatsAppUrl');
   const saveLock={identity};window.__SIRA_COURSE_SAVING62=saveLock;const btn=$('aulaManagerSave');if(btn)btn.disabled=true;loading(true,'Guardando cambios del Aula…');
   try{
-    let saved=await gs('saveAulaCourseManager',programId,{sessions,zoomUrl,whatsappState,whatsappUrl,summaryOnly:true});
+    let saved=await gs('saveAulaCourseManager',programId,{sessions,zoomUrl,whatsappState,whatsappUrl,summaryOnly:true,coreOnly:true});
     if(!siraSessionCurrent_(identity))return;
     for(const form of forms){const input=form.querySelector('.aula-mgr-pdf'),file=input?.files?.[0],n=form.querySelector('[name="sessionNumber"]')?.value||'';if(file){resourcesChanged=true;loading(true,'Subiendo PDF principal de la sesión '+n+'…');await aulaUploadMaterialForm_(form);if(!siraSessionCurrent_(identity))return;input.value=''}for(const slot of [...form.querySelectorAll('[data-additional-slot]')]){if(!siraSessionCurrent_(identity))return;const checked=aulaValidateAdditionalSlot_(slot,n);let result=null;if(checked.file){resourcesChanged=true;loading(true,'Subiendo material adicional protegido de la sesión '+n+'…');result=await aulaUploadAdditionalSlot_(slot,programId,n)}else if(checked.exists&&aulaAdditionalMetaDirty_(slot)){resourcesChanged=true;result=await gs('saveAulaAdditionalMaterialMeta',programId,Number(n),checked.slot,checked.data)}if(!siraSessionCurrent_(identity))return;if(result?.item){slot.dataset.additionalRevision=result.item.revision;slot.dataset.originalKind=result.item.kind;slot.dataset.originalTitle=result.item.title;slot.dataset.existing='1';slot.querySelector('.additional-pdf').value='';}}}
     toast('Aula actualizada: cronograma, Zoom único, recursos y WhatsApp quedaron sincronizados.');
-    const d=resourcesChanged||!saved?.sessions?await gs('getAulaCourseManager',programId,{summaryOnly:true}):saved;if(!siraSessionCurrent_(identity))return;window.__AULA_MANAGER=d;modal(aulaManagerModalHtml_(d),true);perf63UpdateProgram_(d);
+    const d=resourcesChanged||!saved?.sessions?await gs('getAulaCourseManager',programId,{summaryOnly:true,coreOnly:true}):saved;if(!siraSessionCurrent_(identity))return;window.__AULA_MANAGER=d;modal(aulaManagerModalHtml_(d),true);perf63UpdateProgram_(d);
   }catch(e){if(siraSessionCurrent_(identity))toast('El guardado se interrumpió. Los archivos confirmados ya están guardados; puedes reintentar los pendientes. '+e.message,true)}finally{if(window.__SIRA_COURSE_SAVING62===saveLock)window.__SIRA_COURSE_SAVING62=null;if(siraSessionCurrent_(identity)){loading(false);if(btn)btn.disabled=false}}
 }
 async function migrateAllAulaCourses(){
@@ -2162,7 +2189,43 @@ function uxProgramTypeChanged_(){const state=window.__SIRA_PROGRAM_UX||{},type=d
 function uxReveal_(id){const el=document.getElementById(id);if(!el)return;for(let n=el.parentElement;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;el.focus();el.scrollIntoView?.({block:'center',behavior:'smooth'});}
 function uxValidateProgram_(){const fail=(id,message)=>{uxReveal_(id);throw new Error(message);},value=id=>document.getElementById(id)?.value||'';if(!value('pcName').trim())fail('pcName','Escribe el nombre del programa.');if(value('pcStart')&&value('pcEnd')&&value('pcStart')>value('pcEnd'))fail('pcEnd','La fecha de fin no puede ser anterior a la fecha de inicio.');if(document.getElementById('pcAulaEnabled')?.checked&&value('pcAulaMode')==='DINAMICA'){if(!value('pcAulaArea').trim())fail('pcAulaArea','Para publicar el Aula, selecciona o escribe el área académica.');if(!value('pcAulaDescription').trim())fail('pcAulaDescription','Para publicar el Aula, añade una descripción breve.');const cover=document.getElementById('pcAulaCover');if(!cover?.files?.length&&cover?.dataset.existingCover!=='1')fail('pcAulaCover','Para publicar el Aula, adjunta su portada. También puedes dejar el Aula en borrador.');}}
 function uxWorkflow_(items,label,active){const root=document.createElement('div');root.className='ux-workflow';const nav=document.createElement('div');nav.className='ux-nav';nav.setAttribute('aria-label',label);items.forEach(item=>{const button=document.createElement('button');button.type='button';button.className='btn secondary';button.dataset.uxTarget=item.key;button.setAttribute('onclick','uxSwitchPane_(this)');button.setAttribute('aria-pressed',String(item.key===active));button.textContent=item.title;nav.append(button);const pane=document.createElement('section');pane.className='ux-pane';pane.dataset.uxPane=item.key;pane.hidden=item.key!==active;const hint=document.createElement('p');hint.className='ux-pane-hint';hint.textContent=item.hint;pane.append(hint);root.append(pane);item.pane=pane;});root.prepend(nav);return root;}
-function uxSwitchPane_(button){const root=button.closest('.ux-workflow'),key=button.dataset.uxTarget;if(!root)return;root.querySelectorAll(':scope > .ux-nav > button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));root.querySelectorAll(':scope > .ux-pane').forEach(p=>p.hidden=p.dataset.uxPane!==key);}
+function uxSwitchPane_(button){const root=button.closest('.ux-workflow'),key=button.dataset.uxTarget;if(!root)return;root.querySelectorAll(':scope > .ux-nav > button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));root.querySelectorAll(':scope > .ux-pane').forEach(p=>p.hidden=p.dataset.uxPane!==key);aulaHydrateCourseSection_(root,key);}
+function aulaCourseSectionKey_(section){
+  const title=section.querySelector('h4')?.textContent||'';
+  if(title==='Evaluaciones')return 'exams';
+  if(title==='Formulario de inscripción'||title==='Docentes del curso')return 'access';
+  return '';
+}
+async function aulaHydrateCourseSection_(root,key){
+  if(key!=='access'&&key!=='exams')return;
+  const deferred=[...root.querySelectorAll('[data-aula-deferred="'+key+'"]')],data=window.__AULA_MANAGER;
+  if(!deferred.length||!data||root.dataset.aulaLoadingSection?.split(',').includes(key))return;
+  const identity=siraSessionIdentity_(),active=()=>root.isConnected&&window.__AULA_MANAGER===data&&siraSessionCurrent_(identity);
+  const loadingKeys=new Set((root.dataset.aulaLoadingSection||'').split(',').filter(Boolean));
+  loadingKeys.add(key);root.dataset.aulaLoadingSection=[...loadingKeys].join(',');
+  deferred.forEach(section=>{section.textContent='Cargando…';section.setAttribute('aria-busy','true')});
+  try{
+    const result=await gs('getAulaCourseManagerSection62',data.programId,key,{summaryOnly:true});
+    if(!active()||result.programId!==data.programId||result.courseId!==data.courseId)return;
+    const updated={...data,...result};
+    const template=document.createElement('template');template.innerHTML=aulaManagerContentHtml_({...updated,sessions:[]});
+    const sections=[...template.content.querySelectorAll('.modal-body > .aula-manager-section')].filter(section=>aulaCourseSectionKey_(section)===key);
+    if(sections.length!==deferred.length)throw new Error('No se encontró el contenido de la sección');
+    Object.assign(data,result);data.sections={...data.sections,[key]:true};
+    deferred.forEach((section,index)=>{uxLabels_(sections[index]);section.replaceWith(sections[index])});
+  }catch(e){
+    if(!active())return;
+    deferred.forEach((section,index)=>{
+      section.textContent='';section.removeAttribute('aria-busy');
+      if(index>0)return;
+      const message=document.createElement('p');message.setAttribute('role','status');message.textContent='No se pudo cargar la sección. '+e.message;
+      const retry=document.createElement('button');retry.type='button';retry.className='btn secondary';retry.textContent='Reintentar';
+      retry.addEventListener('click',()=>aulaHydrateCourseSection_(root,key));section.append(message,retry);
+    });
+  }finally{
+    root.dataset.aulaLoadingSection=(root.dataset.aulaLoadingSection||'').split(',').filter(value=>value&&value!==key).join(',');
+  }
+}
 function uxCourseSessions_(root){
   if(!root)return;
   [...root.querySelectorAll(':scope > .aula-manager-session')].forEach(form=>{const group=uxDetails_('Sesión','',false);group.node.classList.add('ux-session');form.before(group.node);group.body.append(form);});
@@ -2170,7 +2233,7 @@ function uxCourseSessions_(root){
   root.setAttribute('oninput','ux60SessionSummary_(this)');root.setAttribute('onchange','ux60SessionSummary_(this)');ux60SessionSummary_(root);
 }
 function aulaManagerModalHtml_(d){const root=document.createElement('div');root.innerHTML=aulaManagerContentHtml_(d);const body=root.querySelector('.modal-body'),sections=[...body.querySelectorAll(':scope > .aula-manager-section')],items=[{key:'sessions',title:'1. Sesiones y materiales',hint:'Abre una sesión para editar su fecha, horario, grabación, PDF principal o anexos.'},{key:'access',title:'2. Inscripción y accesos',hint:'Aquí están el formulario público de inscripción, los docentes, Zoom y el grupo de WhatsApp.'},{key:'exams',title:'3. Evaluaciones',hint:'Diseña el examen, define su plazo y consulta notas o ampliaciones individuales.'}],flow=uxWorkflow_(items,'Secciones de Gestión del curso','sessions');
-  sections.forEach(section=>{const title=section.querySelector('h4')?.textContent||'';if(title==='Sesiones y materiales')items[0].pane.append(section);else if(title==='Evaluaciones')items[2].pane.append(section);else{const group=uxDetails_(title,title==='Formulario de inscripción'?(d.registration?.accepting?'Publicado y recibiendo inscripciones':'Revisar formulario y publicación'):title==='Grupo de WhatsApp'?(d.whatsappState==='REGISTRADO'?'Enlace registrado':'Pendiente / no corresponde'):'Abrir para administrar',title==='Formulario de inscripción');group.body.append(section);items[1].pane.append(group.node);}});
+  sections.forEach(section=>{const title=section.querySelector('h4')?.textContent||'',key=aulaCourseSectionKey_(section);if(key&&d.sections?.[key]===false){section.dataset.aulaDeferred=key;section.textContent='';section.setAttribute('role','status');}if(title==='Sesiones y materiales')items[0].pane.append(section);else if(title==='Evaluaciones')items[2].pane.append(section);else{const group=uxDetails_(title,title==='Formulario de inscripción'?(d.registration?.accepting?'Publicado y recibiendo inscripciones':'Revisar formulario y publicación'):title==='Grupo de WhatsApp'?(d.whatsappState==='REGISTRADO'?'Enlace registrado':'Pendiente / no corresponde'):'Abrir para administrar',title==='Formulario de inscripción');group.body.append(section);items[1].pane.append(group.node);}});
   const info=body.querySelector(':scope > .info');if(info)info.textContent='Trabaja por secciones. Fechas, Zoom, WhatsApp y PDF principal se guardan con «Guardar cambios del curso». Anexos, inscripción y evaluaciones tienen sus propios botones.';const footer=body.querySelector(':scope > .form-actions');footer.before(flow);footer.classList.add('ux-sticky-actions');footer.querySelector('.btn.primary').textContent='Guardar cambios del curso';uxCourseSessions_(root.querySelector('#aulaManagerSessions'));uxLabels_(root);ux64CourseDecorate_(root);ux65AttachCourse_(root);return root.innerHTML;
 }
 function pedaV170OrganizePanel(host){if(!host||host.dataset.organized==='yes')return;host.dataset.organized='yes';const header=host.querySelector(':scope > .card-title'),actions=header?.querySelector(':scope > .actions')||host.querySelector(':scope > .form-actions'),items=[{key:'notes',title:'1. Notas y alumnos',hint:'Consulta calificaciones y participación. Las notas y los intentos conservan sus reglas actuales.'},{key:'templates',title:'2. Plantillas',hint:'Carga o reemplaza el modelo estándar de cada documento. El historial permanece disponible.'},{key:'issue',title:'3. Validar y emitir',hint:'Selecciona el documento y valida la aptitud. Después revisa los alumnos habilitados antes de emitir.'},{key:'files',title:'Archivos y ajustes',hint:'Consulta documentos emitidos, carpetas y configuración del programa.'}],flow=uxWorkflow_(items,'Tareas de PEDA','notes');

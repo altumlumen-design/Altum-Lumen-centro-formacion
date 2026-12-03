@@ -433,6 +433,18 @@ body.aula-course.course-ux-ready details.module[open]{box-shadow:0 7px 18px rgba
   .course-ux-overview-actions{grid-template-columns:1fr}
 }
 
+.course-ux-breadcrumb, .course-ux-academic { width: min(1120px, 92vw); margin-inline: auto; }
+.course-ux-breadcrumb { margin-block: .7rem; color: #4c6071; font-size: .875rem; }
+.course-ux-breadcrumb ol { display: flex; gap: .35rem .6rem; flex-wrap: wrap; padding: 0; margin: 0; list-style: none; }
+.course-ux-breadcrumb li:not(:first-child)::before { content: "/"; margin-inline-end: .6rem; color: #62788b; }
+.course-ux-breadcrumb a { color: #1b527e; text-underline-offset: 3px; }
+.course-ux-academic { margin-block: 1.5rem 2rem; padding: 1.25rem; border: 1px solid #dce5ec; border-radius: 14px; background: #fff; }
+.course-ux-academic h2 { margin: 0 0 .8rem; color: #0d263a; font-size: 1.2rem; }
+.course-ux-academic ul { display: flex; flex-wrap: wrap; gap: .55rem; padding: 0; margin: 0; list-style: none; }
+.course-ux-academic a { display: inline-flex; min-height: 44px; align-items: center; padding: .55rem .85rem; border: 1px solid #dce5ec; border-radius: 8px; background: #f4f7fa; color: #153d61; font-size: .9rem; font-weight: 650; text-decoration: none; }
+.course-ux-academic a:hover { border-color: #8eacc4; background: #eaf1f7; }
+.course-ux-academic a:focus-visible, .course-ux-breadcrumb a:focus-visible { outline: 3px solid #1e60a5; outline-offset: 2px; }
+
 @media(prefers-reduced-motion:reduce){
   body.aula-course.course-ux-ready *,
   body.aula-course.course-ux-ready *::before,

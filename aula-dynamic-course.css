@@ -50,7 +50,7 @@
 /* AULA 3.2 · avance académico basado en sesiones reales de SIRA */
 .session-additional-row .session-additional-actions .class-resource{min-height:44px;font-size:12px}.session-additional-disclosure>summary small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .material-download-feedback{flex-basis:100%;display:grid;gap:8px;max-width:340px;color:#176b52;font-size:12px;line-height:1.45;overflow-wrap:anywhere}.material-download-feedback.is-error{color:#9a2634}.material-download-feedback .material-save-link{justify-content:center}.material-download-feedback .class-resource:focus-visible,.session-additional-actions>button:focus-visible{outline:3px solid #1767bb;outline-offset:3px}.material-course-notice{margin:18px auto;padding:14px 18px;width:min(1180px,calc(100% - 36px));box-sizing:border-box;border:1px solid #e4d0a7;border-radius:12px;background:#fff9ed;color:#795515;font-size:14px;line-height:1.5}.material-course-notice:focus{outline:2px solid #1767bb;outline-offset:3px}
-.material-download-actions{display:grid;gap:8px;justify-items:end;min-width:0}.material-download-actions>button{appearance:none;cursor:pointer}.material-download-actions>button:disabled{cursor:progress;opacity:.65}.material-download-actions>button:focus-visible{outline:3px solid #1767bb;outline-offset:3px}.material-download-actions .material-download-feedback{width:100%}.material-download-actions .class-resource{min-height:44px;font-size:12px}@media(max-width:620px){.material-download-actions{justify-items:stretch}.material-download-feedback{max-width:100%}.session-resource-state:has(.material-download-feedback){align-items:stretch;flex-direction:column}}
+.material-download-actions{display:grid;gap:8px;justify-items:end;min-width:0}.material-download-actions>button{appearance:none;cursor:pointer}.material-download-actions>button:disabled{cursor:progress;opacity:.65}.material-download-actions>button:focus-visible{outline:3px solid #1767bb;outline-offset:3px}.material-download-actions .material-download-feedback{width:100%}.material-download-actions .class-resource{min-height:44px;font-size:12px}@media(max-width:620px){.material-download-actions{justify-items:stretch}.material-download-feedback{max-width:100%}.session-resource-state:has(.material-download-feedback:not([hidden])){align-items:stretch;flex-direction:column}}
 .course-progress-card{
   margin:0 0 18px;
   padding:16px 18px;
@@ -70,4 +70,38 @@
   .course-progress-card{margin-bottom:12px;padding:13px 14px;border-radius:15px}
   .course-progress-head strong{font-size:13px}
   .course-progress-head b{font-size:18px}
+}
+
+/* Navegación y documentación del curso */
+.class-breadcrumb { margin-bottom: .85rem; color: #c6daea; font-size: .875rem; }
+.class-breadcrumb ol { display: flex; flex-wrap: wrap; gap: .3rem .65rem; margin: 0; padding: 0; list-style: none; }
+.class-breadcrumb li:not(:first-child)::before { content: "/"; margin-inline-end: .65rem; color: #9cb8cd; }
+.class-breadcrumb a { color: #fff; text-underline-offset: 3px; }
+.class-index { padding: .55rem; margin-bottom: 1rem; border: 1px solid var(--class-line); border-radius: 12px; background: #fff; }
+.class-index ul, .class-index ol { padding: 0; margin: 0; list-style: none; }
+.class-index ul { display: flex; flex-wrap: wrap; gap: .15rem .3rem; }
+.class-index a, .class-index summary { display: block; padding: .6rem .65rem; border-radius: 8px; color: var(--class-navy); font-size: .875rem; line-height: 1.35; font-weight: 650; text-decoration: none; }
+.class-index a:hover, .class-index summary:hover { background: var(--class-soft); }
+.class-index-sessions { padding-top: .25rem; margin-top: .2rem; border-top: 1px solid var(--class-line); }
+.class-index-sessions summary { display: list-item; cursor: pointer; }
+.class-index-sessions ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); max-height: 15rem; overflow-y: auto; }
+.class-index-sessions a span { display: block; color: var(--class-muted); font-size: .75rem; }
+.class-index-sessions a strong { display: block; margin-top: .12rem; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+.class-dashboard :where(a, button, summary, [tabindex]):focus-visible { outline: 3px solid #1e60a5; outline-offset: 2px; }
+.class-dashboard [id^="aula-"] { scroll-margin-top: 6rem; }
+.class-academic { margin-top: 1.1rem; }
+.class-academic-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; margin-top: 1rem; }
+.class-academic-links a { padding: .85rem 1rem; border: 1px solid var(--class-line); border-radius: 9px; background: var(--class-soft); text-decoration: none; color: var(--class-navy); }
+.class-academic-links a:hover { border-color: #87a8c3; }
+.class-academic-links strong, .class-academic-links span { display: block; }
+.class-academic-links strong { font-size: .95rem; }
+.class-academic-links span { margin-top: .3rem; font-size: .875rem; color: var(--class-muted); line-height: 1.45; }
+.material-download-feedback[hidden] { display: none; }
+.material-download-feedback { max-width: 18rem; font-size: .8125rem; }
+
+@media (max-width: 560px) {
+  .class-index a, .class-index summary { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-spinner { animation: none; }
 }

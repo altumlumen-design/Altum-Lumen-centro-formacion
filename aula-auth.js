@@ -6,7 +6,7 @@
   const staticById = new Map(staticCourses.map((course) => [String(course.id || ''), course]));
   const sessionKey = config.sessionKey || 'altum_aula_session_v7';
   const SESSION_FRESH_MS = 5 * 60 * 1000;
-  let refreshPromise = null;
+  const sessionRefreshes = new Map();
 
   // Abre anticipadamente las conexiones que usa el puente de Apps Script.
   // Reduce DNS/TLS en el primer login sin cambiar ninguna URL pública.
@@ -245,12 +245,15 @@
   async function refreshSession(existingSession, options) {
     const current = existingSession || readSession();
     if (!current?.token) return { ok: false, message: 'Debes iniciar sesión nuevamente.' };
+    const sessionChanged = { ok: false, code: 'SESSION_CHANGED', message: 'La sesión cambió durante la consulta.' };
+    if (readSession()?.token !== current.token) return sessionChanged;
     const force = options?.force === true;
     if (!force && isSessionFresh(current)) return { ok: true, session: current, cached: true };
-    if (refreshPromise) return refreshPromise;
+    if (sessionRefreshes.has(current.token)) return sessionRefreshes.get(current.token);
 
-    refreshPromise = (async () => {
+    const refresh = (async () => {
       const result = await requestSira('aulaSession', { token: current.token });
+      if (readSession()?.token !== current.token) return sessionChanged;
       if (!result || result.ok !== true || !result.user || !result.token) {
         return { ok: false, message: result?.message || 'No fue posible actualizar tu sesión.' };
       }
@@ -258,14 +261,23 @@
       return { ok: true, session: saveSession(session) };
     })();
 
-    try { return await refreshPromise; }
-    finally { refreshPromise = null; }
+    sessionRefreshes.set(current.token, refresh);
+    try { return await refresh; }
+    finally { sessionRefreshes.delete(current.token); }
   }
 
   async function fetchCourse(courseId, existingSession) {
     const current = existingSession || readSession();
     if (!current?.token) return { ok: false, code: 'SESSION_EXPIRED', message: 'Debes iniciar sesión nuevamente.' };
     return requestSira('aulaCourse', { token: current.token, courseId: String(courseId || '') });
+  }
+
+  function adoptVerifiedCourseUser(user, existingSession) {
+    const current = readSession();
+    if (!current || current.token !== existingSession?.token || !Array.isArray(user?.courses)) return null;
+    const updated = buildSession(user, current.token);
+    if (updated.dni !== current.dni || updated.studentCode !== current.studentCode || updated.role !== current.role) return null;
+    return saveSession(updated);
   }
 
   async function fetchAdditionalMaterial(courseId, sessionNumber, slot, revision, existingSession) {
@@ -559,6 +571,7 @@
     authenticate,
     refreshSession,
     fetchCourse,
+    adoptVerifiedCourseUser,
     fetchAdditionalMaterial,
     fetchSessionMaterial,
     fetchEvaluation: (courseId,evaluationId) => requestSira('aulaEvaluationAccess', {token:readSession()?.token||'',courseId,evaluationId}),

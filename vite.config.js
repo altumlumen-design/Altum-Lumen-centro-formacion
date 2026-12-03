@@ -7,8 +7,10 @@ export default defineConfig({
     rollupOptions: {
       input: {
         portal: resolve(import.meta.dirname, 'index.html'),
+        normativa: resolve(import.meta.dirname, 'normativa.html'),
         siraAcceso: resolve(import.meta.dirname, 'sira-acceso.html'),
         aula: resolve(import.meta.dirname, 'aula-virtual.html'),
+        aulaCurso: resolve(import.meta.dirname, 'curso.html'),
         verificacion: resolve(import.meta.dirname, 'verificacion.html'),
         directorioExpertos: resolve(import.meta.dirname, 'directorio-expertos.html'),
         conferenciaSeguridadTerritorial: resolve(import.meta.dirname, 'conferencia-seguridad-ciudadana-control-territorial.html'),

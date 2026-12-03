@@ -496,3 +496,32 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
   body.aula-portal.portal-ux-ready .portal-ux-schedule small{display:none}
 }
 
+html.portal-restoring #loginView { visibility: hidden; }
+
+.portal-academic-information {
+  margin-top: 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--aula-line);
+  border-radius: var(--aula-radius-md);
+  background: var(--aula-card);
+}
+.portal-academic-information h2 {
+  margin: 0 0 8px;
+  color: var(--aula-navy-900);
+  font-size: 1rem;
+}
+.portal-academic-information nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.portal-academic-information a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--aula-navy-800);
+  font-size: .875rem;
+  font-weight: 650;
+  text-underline-offset: .22em;
+}
+.portal-academic-information a:hover { color: var(--aula-red-dark); }

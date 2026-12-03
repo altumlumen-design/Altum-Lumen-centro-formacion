@@ -28,7 +28,17 @@
   <link rel="icon" type="image/jpeg" href="logo-centro-formacion.jpg">
   <link rel="apple-touch-icon" href="logo-centro-formacion.jpg">
   <link rel="stylesheet" href="aula-estilos.css?v=20260807-1">
-  <script type="module" src="aula-portal-entry.js?v=20261122-cuenta-aula"></script>
+  <link rel="stylesheet" href="aula-portal-ux.css?v=20261203-aula">
+  <link rel="preconnect" href="https://script.google.com">
+  <script>
+    try {
+      if (sessionStorage.getItem('altum_aula_session_v7')) {
+        document.documentElement.classList.add('portal-restoring');
+        setTimeout(() => document.documentElement.classList.remove('portal-restoring'), 1800);
+      }
+    } catch (_error) {}
+  </script>
+  <script type="module" src="aula-portal-entry.js?v=20261203-aula"></script>
   <meta name="description" content="Accede al Aula Virtual de ALTUM LUMEN para consultar cursos asignados, sesiones, materiales y recursos académicos.">
   <!-- ALTUM SEO SEARCH START -->
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
@@ -36,7 +46,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"EducationalOrganization","@id":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/#organization","name":"Centro de Formación y Capacitación Profesional de ALTUM LUMEN S.A.C.","alternateName":"ALTUM LUMEN | Centro de Formación y Capacitación Profesional","url":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/","logo":{"@type":"ImageObject","url":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/logo-centro-formacion.jpg"},"slogan":"Especialización que impulsa tu carrera y el desarrollo del país","areaServed":{"@type":"Country","name":"Perú"}},{"@type":"WebPage","@id":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/aula-virtual.html#webpage","name":"Aula Virtual | ALTUM LUMEN","description":"Accede al Aula Virtual de ALTUM LUMEN para consultar cursos asignados, sesiones, materiales y recursos académicos.","url":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/aula-virtual.html","about":{"@id":"https://altumlumen-design.github.io/Altum-Lumen-centro-formacion/#organization"},"inLanguage":"es-PE"}]}</script>
   <!-- ALTUM SEO SEARCH END -->
 </head>
-<body class="aula-portal">
+<body class="aula-portal portal-ux-ready">
   <main id="loginView" class="portal-login-view">
     <section class="portal-login-shell" aria-labelledby="loginTitle">
       <aside class="portal-login-aside">
@@ -121,6 +131,15 @@
         <p id="dashboardNotice" class="dashboard-notice" role="status" hidden></p>
         <div id="courseGrid" class="portal-course-grid"></div>
         <p id="courseEmpty" class="portal-course-empty" hidden>No tienes cursos habilitados en este momento.</p>
+      </section>
+
+      <section class="portal-academic-information" aria-labelledby="portalAcademicTitle">
+        <h2 id="portalAcademicTitle">Información académica</h2>
+        <nav aria-label="Documentos académicos">
+          <a href="normativa.html#reglamento-academico">Reglamento Académico</a>
+          <a href="tarifario.html">Tarifario Institucional</a>
+          <a href="normativa.html#resoluciones-directorales">Resoluciones directorales</a>
+        </nav>
       </section>
     </main>
 

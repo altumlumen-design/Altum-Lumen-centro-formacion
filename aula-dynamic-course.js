@@ -2,7 +2,6 @@
   'use strict';
 
   const TZ = 'America/Lima';
-  const COURSE_CACHE_TTL_MS = 0; // Datos financieros y permisos siempre se validan en SIRA.
   const COURSE_RECHECK_MS = 5 * 60 * 1000;
   const MATERIAL_MAX_BYTES = 15 * 1024 * 1024;
   const MATERIAL_READY_MS = 5 * 60 * 1000;
@@ -14,6 +13,7 @@
   let courseCheck = null;
   let courseCheckVersion = 0;
   let courseVerifiedAt = 0;
+  const dateFormats = new Map();
 
   window.addEventListener('pagehide', event => {
     materialPageHidden = true;
@@ -59,32 +59,36 @@
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
+  function dateFormatter(key, locale, options) {
+    if (!dateFormats.has(key)) dateFormats.set(key, new Intl.DateTimeFormat(locale, { ...options, timeZone: TZ }));
+    return dateFormats.get(key);
+  }
+
   function dateParts(date) {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'
-    }).formatToParts(date).reduce((o, p) => (o[p.type] = p.value, o), {});
+    const parts = dateFormatter('parts', 'en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(date).reduce((o, p) => (o[p.type] = p.value, o), {});
     return `${parts.year}-${parts.month}-${parts.day}`;
   }
 
   function formatDate(value, withTime) {
     const date = asDate(value);
     if (!date) return value ? String(value) : '';
-    const options = withTime
-      ? { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: TZ }
-      : { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ };
-    return new Intl.DateTimeFormat('es-PE', options).format(date);
+    const formatter = withTime
+      ? dateFormatter('full', 'es-PE', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
+      : dateFormatter('calendar', 'es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+    return formatter.format(date);
   }
 
   function formatShortDate(value) {
     const date = asDate(value);
     if (!date) return '';
-    return new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }).format(date);
+    return dateFormatter('short', 'es-PE', { weekday: 'short', day: 'numeric', month: 'short' }).format(date);
   }
 
   function formatTime(value) {
     const date = asDate(value);
     if (!date) return '';
-    return new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit', timeZone: TZ }).format(date);
+    return dateFormatter('time', 'es-PE', { hour: 'numeric', minute: '2-digit' }).format(date);
   }
 
   function money(value) {
@@ -97,11 +101,7 @@
     return `altum_aula_course_cache_v32_${who}_${String(courseId || '')}`;
   }
 
-  function readCourseCache(courseId, session) {
-    return null;
-  }
-
-  function writeCourseCache(courseId, session, course) {
+  function clearLegacyCourseCache(courseId, session) {
     try { window.sessionStorage.removeItem(courseCacheKey(courseId, session)); } catch (_error) {}
   }
 
@@ -264,7 +264,7 @@
     const when = `${formatDate(focus.start, true)}${focus.end ? ` – ${formatTime(focus.end)}` : ''}`;
     const count = countdownLabel(focus.start, focus.end, now);
 
-    return `<section class="class-live-card ${today ? 'is-today' : ''}">
+    return `<section id="aula-en-vivo" class="class-live-card ${today ? 'is-today' : ''}">
       <div class="class-live-icon">${today ? '<span class="today-check" aria-hidden="true">✓</span>' : zoomMark()}</div>
       <div class="class-live-copy">
         <span class="eyebrow">${today ? 'Clase de hoy' : 'Siguiente sesión'}</span>
@@ -340,11 +340,11 @@
     const sharedZoom = courseZoomUrl(course, sessions);
     const future = sessions.filter(s => asDate(s.start) && asDate(s.start).getTime() >= now.getTime()).sort((a, b) => asDate(a.start) - asDate(b.start));
     const nextId = future[0]?.id || '';
-    return sessions.map(session => {
+    return sessions.map((session, index) => {
       const st = scheduleState(session, now, todayKey, nextId), dateLine = session.start ? `${formatDate(session.start, true)}${session.end ? ` – ${formatTime(session.end)}` : ''}` : '';
-      return `<article class="class-session-card ${st.key === 'today' ? 'is-today' : ''}">
+      return `<article id="aula-sesion-${index + 1}" class="class-session-card ${st.key === 'today' ? 'is-today' : ''}">
         <div class="class-session-top">
-          <div class="class-session-number">${String(session.number || '').padStart(2, '0')}</div>
+          <div class="class-session-number" aria-hidden="true">${esc(String(session.number || index + 1).padStart(2, '0'))}</div>
           <div class="class-session-heading">
             <span>Sesión ${esc(session.number || '')}</span>
             <h3>${esc(session.title || `Sesión ${session.number || ''}`)}</h3>
@@ -548,19 +548,19 @@
 
   async function refreshChangedMaterials(button, feedback) {
     const courseId = button.dataset.course;
+    const session = window.AltumAuth.getSession();
     setMaterialFeedback(feedback, 'Los materiales cambiaron. Actualizando la lista…', true);
-    const result = await window.AltumAuth.fetchCourse(courseId);
-    if (!button.isConnected || materialPageHidden) return;
+    const result = await window.AltumAuth.fetchCourse(courseId, session);
+    if (!button.isConnected || materialPageHidden || window.AltumAuth.getSession()?.token !== session?.token) return;
     if (materialSessionExpired(result, courseId, feedback)) return;
-    if (!result?.ok || !result.course) throw new Error(result?.message || 'No fue posible actualizar la lista. Recarga el curso y selecciona el archivo nuevamente.');
-    writeCourseCache(courseId, window.AltumAuth.getSession(), result.course);
+    if (!result?.ok || result.course?.id !== courseId) throw new Error(result?.message || 'No fue posible actualizar la lista. Recarga el curso y selecciona el archivo nuevamente.');
     renderCourse(result.course);
     const notice = document.createElement('div');
     notice.className = 'material-course-notice';
     notice.dataset.materialCourseNotice = '';
     notice.setAttribute('role', 'alert');
     notice.tabIndex = -1;
-    notice.textContent = 'Los materiales cambiaron. La lista está actualizada: selecciona nuevamente el archivo que deseas descargar.';
+    notice.textContent = 'La lista se actualizó. Para descargar, selecciona nuevamente el archivo.';
     document.getElementById('dynamicCourse').prepend(notice);
     notice.focus();
   }
@@ -583,7 +583,7 @@
     link.textContent = 'Guardar archivo';
     link.setAttribute('aria-label', `Guardar archivo: ${link.download}`);
     link.dataset.materialSave = '';
-    setMaterialFeedback(feedback, 'Archivo preparado. Pulsa Guardar archivo si la descarga no comienza.');
+    setMaterialFeedback(feedback, 'Archivo preparado.');
     feedback.appendChild(link);
     const entry = { url, link, feedback, button, key: requestKey, expiresAt: Date.now() + MATERIAL_READY_MS, timer: null };
     preparedMaterials.add(entry);
@@ -594,7 +594,7 @@
         releasePreparedMaterial(entry, 'El archivo preparado venció o la sesión cambió. Vuelve a pulsar Descargar.');
         return;
       }
-      setMaterialFeedback(feedback, 'Descarga solicitada. Si no aparece, pulsa Guardar archivo nuevamente.');
+      setMaterialFeedback(feedback, 'Descarga solicitada.');
     });
     // Algunos navegadores bloquean la descarga tras una espera. El enlace permanece
     // visible para que el participante pueda iniciarla con un clic propio.
@@ -611,15 +611,18 @@
         const requestKey = materialDownloadKey(button);
         const prepared = [...preparedMaterials].find(entry => entry.button === button && requestKey && entry.key === requestKey && entry.expiresAt > Date.now() && entry.link.isConnected);
         if (prepared) {
-          setMaterialFeedback(feedback, 'Archivo preparado. Pulsa Guardar archivo si la descarga no comienza.');
+          setMaterialFeedback(feedback, 'Archivo preparado.');
           try { prepared.link.click(); } catch (_error) {}
           return;
         }
         [...preparedMaterials].filter(entry => entry.button === button).forEach(entry => releasePreparedMaterial(entry));
         feedback.querySelector('[data-material-login]')?.remove();
         button.disabled = true;
-        button.textContent = 'Preparando…';
-        setMaterialFeedback(feedback, 'Preparando el archivo…');
+        button.textContent = 'Descargando…';
+        button.setAttribute('aria-busy', 'true');
+        feedback.hidden = true;
+        feedback.removeAttribute('role');
+        feedback.removeAttribute('aria-live');
         try {
           const result = button.dataset.materialResource === 'MAIN'
             ? await window.AltumAuth.fetchSessionMaterial(button.dataset.course, Number(button.dataset.session || 0), button.dataset.revision || '')
@@ -638,6 +641,7 @@
         } finally {
           button.disabled = false;
           button.textContent = original;
+          button.removeAttribute('aria-busy');
         }
       });
     });
@@ -648,6 +652,38 @@
     if (!nodes.length) return;
     const tick = () => { const now = new Date(); nodes.forEach(node => { node.textContent = countdownLabel(node.dataset.countdownStart, node.dataset.countdownEnd, now); }); };
     tick(); courseCountdownTimers.push(window.setInterval(tick, 30000));
+  }
+
+  function renderCourseIndex(sessions, hasOverview, hasLive, hasEvaluations) {
+    return `<nav class="class-index" aria-label="Contenido del curso">
+        <ul>
+          ${hasOverview ? '<li><a href="#aula-resumen">Resumen</a></li>' : ''}
+          ${hasLive ? '<li><a href="#aula-en-vivo">Clase en vivo</a></li>' : ''}
+          <li><a href="#aula-sesiones">Sesiones y recursos</a></li>
+          <li><a href="#aula-cronograma">Cronograma</a></li>
+          ${hasEvaluations ? '<li><a href="#aula-evaluaciones">Evaluaciones</a></li>' : ''}
+          <li><a href="#aula-informacion">Información académica</a></li>
+        </ul>
+        ${sessions.length ? `<details class="class-index-sessions">
+          <summary>Índice de sesiones</summary>
+          <ol>${sessions.map((session, index) => {
+            const label = `Sesión ${session.number || index + 1}`;
+            const title = String(session.title || '').trim();
+            return `<li><a href="#aula-sesion-${index + 1}"><span>${esc(label)}</span>${title && title.toLowerCase() !== label.toLowerCase() ? `<strong>${esc(title)}</strong>` : ''}</a></li>`;
+          }).join('')}</ol>
+        </details>` : ''}
+      </nav>`;
+  }
+
+  function renderAcademicInformation() {
+    return `<section id="aula-informacion" class="class-panel class-academic" tabindex="-1">
+      <div class="class-section-head"><h2>Información académica</h2></div>
+      <div class="class-academic-links">
+        <a href="normativa.html#informacion-academica"><strong>Reglamento Académico</strong><span>Normas y protocolos del Centro de Formación</span></a>
+        <a href="tarifario.html"><strong>Tarifario Institucional</strong><span>Servicios y derechos de trámite</span></a>
+        <a href="normativa.html#resoluciones-directorales"><strong>Resoluciones Directorales</strong><span>Actos de la Dirección Académica</span></a>
+      </div>
+    </section>`;
   }
 
   function renderCourse(course) {
@@ -661,16 +697,27 @@
     const start = formatDate(course.startDate, false), end = formatDate(course.endDate, false);
     const participant = course.participant || {};
     const now = new Date(), todayKey = dateParts(now);
+    const courseTitle = course.title || course.shortTitle || 'Curso';
+    const live = liveClassCard(course, academicSessions, now, todayKey);
+    const personSummary = [
+      participant.name ? `<div class="student-summary-card"><small>Participante</small><strong>${esc(participant.name)}</strong><span>Acceso personal al curso</span></div>` : '',
+      financeCard(course.finance),
+      certificateCard(course.certificate)
+    ].join('');
+    const progress = courseProgressCard(course, academicSessions, now);
 
     document.title = `${course.shortTitle || course.title || 'Curso'} | Aula Virtual ALTUM LUMEN`;
 
     root.innerHTML = `
       <section class="class-hero">
         <div class="class-shell class-hero-grid">
-          <div class="class-cover"><img src="${esc(cover)}" alt="Portada de ${esc(course.shortTitle || course.title || 'curso')}"></div>
+          <div class="class-cover"><img src="${esc(cover)}" alt="Portada de ${esc(course.shortTitle || courseTitle)}" decoding="async"></div>
           <div class="class-hero-copy">
+            <nav class="class-breadcrumb" aria-label="Ubicación del curso">
+              <ol><li><a href="index.html">Inicio</a></li><li><a href="aula-virtual.html">Mis cursos</a></li><li aria-current="page">${esc(courseTitle)}</li></ol>
+            </nav>
             <span class="class-kicker">${esc(course.type || 'Programa académico')} · Aula Virtual</span>
-            <h1>${esc(course.title || course.shortTitle || 'Curso')}</h1>
+            <h1>${esc(courseTitle)}</h1>
             <p>${esc(course.description || 'Espacio académico para participantes matriculados.')}</p>
             <div class="class-meta">
               ${start ? `<div><small>Inicio</small><strong>${esc(start)}</strong></div>` : ''}
@@ -684,29 +731,27 @@
       </section>
 
       <div class="class-shell class-dashboard">
-        <section class="student-summary-grid">
-          ${participant.name ? `<div class="student-summary-card"><small>Participante</small><strong>${esc(participant.name)}</strong><span>Acceso personal al curso</span></div>` : ''}
-          ${financeCard(course.finance)}
-          ${certificateCard(course.certificate)}
-        </section>
-
-        ${courseProgressCard(course, academicSessions, now)}
-        ${liveClassCard(course, academicSessions, now, todayKey)}
+        ${renderCourseIndex(academicSessions, Boolean(personSummary || progress), Boolean(live), Boolean(evaluations.length))}
+        ${personSummary || progress ? `<section id="aula-resumen" aria-label="Resumen del curso" tabindex="-1">
+          ${personSummary ? `<div class="student-summary-grid">${personSummary}</div>` : ''}
+          ${progress}
+        </section>` : ''}
+        ${live}
         ${whatsappCard(course)}
 
         <div class="class-layout">
-          <section class="class-panel agenda-panel">
+          <section id="aula-cronograma" class="class-panel agenda-panel" tabindex="-1">
             <div class="class-section-head"><div><span class="eyebrow">Agenda académica</span><h2>Cronograma del curso</h2></div><p>Fechas y horarios actualizados del curso.</p></div>
             ${renderAgenda(academicSessions, now, todayKey)}
           </section>
-
-          <section class="class-panel resources-panel">
+          <section id="aula-sesiones" class="class-panel resources-panel" tabindex="-1">
             <div class="class-section-head"><div><span class="eyebrow">Aula de clases</span><h2>Sesiones y recursos</h2></div><p>Consulta grabaciones y materiales publicados por sesión.</p></div>
             <div class="class-session-list">${renderSessions(course, academicSessions, now, todayKey)}</div>
           </section>
         </div>
 
-        ${evaluations.length ? `<section class="class-panel evaluation-panel"><div class="class-section-head"><div><span class="eyebrow">Evaluación académica</span><h2>Evaluaciones del curso</h2></div>${evaluations.some(e => e.requiresAttemptCheck && !e.masterAccess) ? '<button type="button" class="class-btn secondary" data-refresh-attempts>Actualizar intentos</button>' : ''}</div>${renderEvaluations(evaluations)}</section>` : ''}
+        ${evaluations.length ? `<section id="aula-evaluaciones" class="class-panel evaluation-panel" tabindex="-1"><div class="class-section-head"><div><span class="eyebrow">Evaluación académica</span><h2>Evaluaciones del curso</h2></div>${evaluations.some(e => e.requiresAttemptCheck && !e.masterAccess) ? '<button type="button" class="class-btn secondary" data-refresh-attempts>Actualizar intentos</button>' : ''}</div>${renderEvaluations(evaluations)}</section>` : ''}
+        ${renderAcademicInformation()}
       </div>`;
 
     root.hidden = false;
@@ -753,41 +798,36 @@
     const courseId = new URLSearchParams(window.location.search).get('id') || '';
     if (!/^[a-z0-9][a-z0-9-]{1,95}$/i.test(courseId)) { showError('El identificador del curso no es válido.'); return; }
 
-    let session = window.AltumAuth.getSession();
+    const session = window.AltumAuth.getSession();
     if (!session) { window.location.replace(`aula-virtual.html?login=1&nextCourse=${encodeURIComponent(courseId)}`); return; }
 
-    if (!window.AltumAuth.hasCourse(session, courseId)) {
-      const refreshed = await window.AltumAuth.refreshSession(session, { force: true });
-      if (version !== courseCheckVersion) return;
-      if (!refreshed.ok) {
-        if (window.AltumAuth.isDefinitiveSessionFailure(refreshed)) window.AltumAuth.clearSession();
-        window.location.replace(`aula-virtual.html?error=sesion&nextCourse=${encodeURIComponent(courseId)}`); return;
-      }
-      session = refreshed.session;
-      if (!window.AltumAuth.hasCourse(session, courseId)) { window.location.replace('aula-virtual.html?error=sin-acceso'); return; }
-    }
-
-    window.AltumAuth.mountUserMenu(document.getElementById('courseUserArea'), session);
-
+    // aulaCourse verifica en SIRA tanto el token como la asignación vigente.
     const result = await window.AltumAuth.fetchCourse(courseId, session);
     if (version !== courseCheckVersion || materialPageHidden) return;
+    if (window.AltumAuth.getSession()?.token !== session.token) {
+      showError('No pudimos verificar el aula solicitada. Vuelve a Mis cursos y ábrela desde allí.'); return;
+    }
     if (!result?.ok) {
       if (window.AltumAuth.isDefinitiveSessionFailure(result)) window.AltumAuth.clearSession();
       showError(result?.message || 'No fue posible cargar los recursos del curso.'); return;
     }
 
     if (result.legacy) {
+      if (result.courseId !== courseId) { showError('No pudimos verificar el aula solicitada.'); return; }
+      window.AltumAuth.adoptVerifiedCourseUser(result.user, session);
       const legacy = window.AltumAuth.getStaticCourse(courseId);
       if (legacy?.file) { window.location.replace(legacy.file); return; }
       showError('Esta aula todavía no está disponible en el formato actualizado.'); return;
     }
 
     const course = result.course;
-    if (String(course?.id || '') !== courseId || window.AltumAuth.getSession()?.token !== session.token) {
+    if (String(course?.id || '') !== courseId) {
       showError('No pudimos verificar el aula solicitada. Vuelve a Mis cursos y ábrela desde allí.'); return;
     }
+    const verifiedUser = window.AltumAuth.adoptVerifiedCourseUser(result.user, session) || session;
+    window.AltumAuth.mountUserMenu(document.getElementById('courseUserArea'), verifiedUser);
     courseVerifiedAt = Date.now();
-    writeCourseCache(courseId, session, course);
+    clearLegacyCourseCache(courseId, session);
     document.getElementById('dynamicLoading').hidden = true;
     renderCourse(course);
   }

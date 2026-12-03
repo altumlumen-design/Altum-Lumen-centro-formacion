@@ -39,7 +39,7 @@ async function withFixture(options, run) {
   await new Promise(resolve => window.document.readyState === 'complete' ? resolve() : window.addEventListener('load', resolve, { once: true }));
   const role = options.role || 'student';
   const user = { dni: '00000000', studentCode: `SYNTHETIC-${role.toUpperCase()}`, name: 'Synthetic Test User', role, courses: [courseId], courseSummaries: [] };
-  const session = { ...user, displayName: user.name, token: `synthetic-${role}-token`, validatedAt: new Date().toISOString() };
+  const session = { ...user, courses: options.localCourses || user.courses, displayName: user.name, token: `synthetic-${role}-token`, validatedAt: new Date().toISOString() };
   if (options.session !== false) window.sessionStorage.setItem('altum_aula_session_v7', JSON.stringify(session));
   window.ALTUM_AULA_CONFIG = { authEndpoint: 'https://script.google.com/macros/s/SYNTHETIC/exec', authTimeoutMs: 20000 };
   const requests = [], timers = new Map(), liveUrls = new Map(), revoked = [], anchorClicks = [], messageListeners = new Set();
@@ -78,7 +78,7 @@ async function withFixture(options, run) {
       else if (params.action === 'aulaAuth' || params.action === 'aulaSession') payload = { ok: true, user, token: session.token };
       else if (params.action === 'aulaCourse') {
         courseRequests += 1;
-        payload = options.replyCourse ? await options.replyCourse(courseRequests, params) : { ok: true, course: courseFixture(options.count || 1) };
+        payload = options.replyCourse ? await options.replyCourse(courseRequests, params) : { ok: true, course: courseFixture(options.count || 1), user };
       } else if (params.action === 'aulaMaterialFile') payload = options.replyMaterial ? await options.replyMaterial(params) : filePayload();
       if (payload !== undefined) emit(payload);
     }).catch(error => errors.push(error));
@@ -133,6 +133,59 @@ await test('ordinary authenticated access shows only the last four DNI digits an
   assert.equal(window.AltumAuth.getSession().token, 'synthetic-student-token');
   assert.equal(requests.length, 0);
 }));
+
+await test('a newly assigned course opens with one authorized request and updates the current user catalog', () => withFixture({
+  localCourses: []
+}, ({ window, requests }) => {
+  assert.deepEqual(requests.map(request => request.action), ['aulaCourse']);
+  assert.equal(window.AltumAuth.hasCourse(window.AltumAuth.getSession(), courseId), true);
+  const index = window.document.querySelector('nav[aria-label="Contenido del curso"]');
+  for (const link of index.querySelectorAll('a[href^="#"]')) {
+    assert.ok(window.document.getElementById(link.hash.slice(1)), `Index target exists: ${link.hash}`);
+  }
+  assert.deepEqual(
+    [...window.document.querySelectorAll('#aula-informacion a')].map(link => link.getAttribute('href')),
+    ['normativa.html#informacion-academica', 'tarifario.html', 'normativa.html#resoluciones-directorales']
+  );
+}));
+
+await test('background refresh coalesces per token and cannot overwrite a replacement account', () => {
+  let completeOld;
+  return withFixture({ dynamic: false, reply: params => {
+    if (params.token === 'synthetic-student-token') return new Promise(resolve => { completeOld = resolve; });
+    return { ok: true, token: params.token, user: { name: 'Replacement Test User', courses: [courseId] } };
+  } }, async ({ window, requests }) => {
+    const auth = window.AltumAuth;
+    const original = auth.getSession();
+    const first = auth.refreshSession(original, { force: true });
+    const duplicate = auth.refreshSession(original, { force: true });
+    await waitFor(() => completeOld, 'old account refresh');
+    assert.equal(requests.length, 1);
+    window.sessionStorage.setItem('altum_aula_session_v7', JSON.stringify({ ...original, token: 'synthetic-replacement-token' }));
+    const replacement = await auth.refreshSession(null, { force: true });
+    assert.equal(replacement.session.token, 'synthetic-replacement-token');
+    completeOld({ ok: true, token: original.token, user: { name: 'Original Test User', courses: [courseId] } });
+    assert.equal((await first).code, 'SESSION_CHANGED');
+    assert.equal((await duplicate).code, 'SESSION_CHANGED');
+    assert.deepEqual(requests.map(request => request.token), ['synthetic-student-token', 'synthetic-replacement-token']);
+    assert.equal(auth.getSession().token, 'synthetic-replacement-token');
+  });
+});
+
+await test('a pending annex shows just Descargando and restores the save fallback on success', () => {
+  let complete;
+  return withFixture({ replyMaterial: () => new Promise(resolve => { complete = resolve; }) }, async ({ buttons, feedback, window }) => {
+    buttons()[0].click();
+    assert.equal(buttons()[0].textContent, 'Descargando…');
+    assert.equal(buttons()[0].getAttribute('aria-busy'), 'true');
+    assert.equal(feedback().hidden, true);
+    await waitFor(() => complete, 'pending download');
+    complete(filePayload());
+    await waitFor(() => window.document.querySelector('[data-material-save]'), 'prepared annex');
+    assert.equal(buttons()[0].textContent, 'Descargar');
+    assert.equal(buttons()[0].hasAttribute('aria-busy'), false);
+  });
+});
 
 await test('restored browser page hides the old course until SIRA verifies current access', () => {
   let resolveRecheck;

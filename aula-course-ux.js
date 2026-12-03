@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '20260810-final-r2';
+  const VERSION = '20261203-aula';
   const MOBILE = window.matchMedia('(max-width: 760px)');
   const courses = Array.isArray(window.ALTUM_COURSES) ? window.ALTUM_COURSES : [];
   const scheduleApi = window.AltumSchedule || null;
@@ -115,7 +115,8 @@
     const offset = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--course-ux-header-offset')) || 0)
       + (nav ? nav.getBoundingClientRect().height : 0) + 12;
     const top = target.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
   }
 
   function heroElement() {
@@ -131,6 +132,32 @@
     return document.querySelector('.course-grid aside, .grid aside, .archive-program-panel');
   }
 
+  function addCourseInformation() {
+    const main = document.querySelector('body.aula-course main');
+    if (!main) return;
+    const hero = heroElement();
+    const title = hero?.querySelector('h1')?.textContent.trim() || course?.title;
+    if (hero && title && !main.querySelector('.course-ux-breadcrumb')) {
+      const path = document.createElement('nav');
+      path.className = 'course-ux-breadcrumb';
+      path.setAttribute('aria-label', 'Ubicación del curso');
+      path.innerHTML = `<ol><li><a href="index.html">Inicio</a></li><li><a href="aula-virtual.html">Mis cursos</a></li><li aria-current="page">${escapeHtml(title)}</li></ol>`;
+      hero.before(path);
+    }
+    if (main.querySelector('#courseAcademicInformation')) return;
+    const information = document.createElement('section');
+    information.id = 'courseAcademicInformation';
+    information.className = 'course-ux-academic';
+    information.setAttribute('aria-labelledby', 'courseAcademicTitle');
+    information.innerHTML = `<h2 id="courseAcademicTitle">Información académica institucional</h2>
+      <ul>
+        <li><a href="normativa.html#informacion-academica">Reglamento Académico</a></li>
+        <li><a href="tarifario.html">Tarifario Institucional</a></li>
+        <li><a href="normativa.html#resoluciones-directorales">Resoluciones Directorales</a></li>
+      </ul>`;
+    main.appendChild(information);
+  }
+
   function createQuickNav() {
     if (document.querySelector('.course-ux-nav')) return;
     const hero = heroElement();
@@ -141,7 +168,8 @@
       { label: 'Resumen', icon: '⌂', target: hero },
       { label: 'En vivo', icon: '●', target: live },
       { label: 'Sesiones', icon: '▤', target: sessions },
-      { label: 'Información', icon: 'ⓘ', target: info }
+      { label: 'Información', icon: 'ⓘ', target: info },
+      { label: 'Normativa', icon: '▤', target: document.getElementById('courseAcademicInformation') }
     ].filter((item, index, array) => item.target && array.findIndex((other) => other.target === item.target) === index);
     if (targets.length < 2) return;
 
@@ -503,6 +531,7 @@
 
     observeHeader();
     enhanceExternalLinks();
+    addCourseInformation();
     createQuickNav();
     createOverview();
     enhanceLiveCard();
