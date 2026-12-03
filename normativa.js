@@ -3,6 +3,8 @@ const search = controls.querySelector('input');
 const year = controls.querySelector('select');
 const clear = controls.querySelector('[data-clear-resolution-filters]');
 const status = document.querySelector('[data-resolution-status]');
+const sections = document.querySelectorAll('[data-resolution-group]');
+const index = document.querySelector('.legal-index');
 
 function normalizeSearch(text) {
   return text
@@ -16,7 +18,7 @@ function normalizeSearch(text) {
 const entries = Array.from(document.querySelectorAll('[data-resolution]'), (row) => ({
   row,
   year: row.querySelector('time').dateTime.slice(0, 4),
-  text: normalizeSearch(row.textContent)
+  text: normalizeSearch(row.querySelector('.legal-record-copy').textContent)
 }));
 
 function filterResolutions() {
@@ -30,18 +32,34 @@ function filterResolutions() {
     visible += Number(!entry.row.hidden);
   }
 
+  for (const section of sections) {
+    section.hidden = !section.querySelector('[data-resolution]:not([hidden])');
+  }
+
   status.textContent = visible === 0
     ? 'No se encontraron resoluciones para esta búsqueda.'
-    : `Mostrando ${visible} de ${entries.length} resoluciones.`;
+    : visible === entries.length
+      ? ''
+      : `Mostrando ${visible} de ${entries.length} resoluciones.`;
 }
 
-search.addEventListener('input', filterResolutions);
-year.addEventListener('change', filterResolutions);
-clear.addEventListener('click', () => {
+function clearFilters() {
   search.value = '';
   year.value = '';
   filterResolutions();
+}
+
+controls.addEventListener('submit', (event) => event.preventDefault());
+search.addEventListener('input', filterResolutions);
+year.addEventListener('change', filterResolutions);
+clear.addEventListener('click', () => {
+  clearFilters();
   search.focus();
+});
+index.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  const section = link && document.getElementById(link.hash.slice(1));
+  if (section?.closest('[hidden]')) clearFilters();
 });
 controls.hidden = false;
 filterResolutions();

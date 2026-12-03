@@ -1,13 +1,31 @@
+import { cpSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'documentos-publicos',
+    writeBundle({ dir }) {
+      for (const folder of ['normativa', 'tarifario']) {
+        cpSync(
+          resolve(import.meta.dirname, 'documentos', folder),
+          resolve(dir, 'documentos', folder),
+          { recursive: true }
+        );
+      }
+    }
+  }],
   build: {
     rollupOptions: {
       input: {
         portal: resolve(import.meta.dirname, 'index.html'),
         normativa: resolve(import.meta.dirname, 'normativa.html'),
+        tarifario: resolve(import.meta.dirname, 'tarifario.html'),
+        mesaPartes: resolve(import.meta.dirname, 'mesa-de-partes.html'),
+        consultarExpediente: resolve(import.meta.dirname, 'consultar-expediente.html'),
+        libroReclamaciones: resolve(import.meta.dirname, 'libro-de-reclamaciones.html'),
+        privacidad: resolve(import.meta.dirname, 'privacidad.html'),
         siraAcceso: resolve(import.meta.dirname, 'sira-acceso.html'),
         aula: resolve(import.meta.dirname, 'aula-virtual.html'),
         aulaCurso: resolve(import.meta.dirname, 'curso.html'),
