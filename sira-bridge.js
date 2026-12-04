@@ -4,6 +4,7 @@
   const SOURCE = 'SIRA_PORTAL_RPC';
   const NORMAL_TIMEOUT = 90000;
   const LOGIN_TIMEOUT = 60000;
+  const REGISTRATION_TIMEOUT = 35000;
   const HEAVY_TIMEOUT = 345000;
   let sequence = 0;
 
@@ -81,8 +82,13 @@
         else finish(new Error(String(payload.error && payload.error.message || 'No fue posible completar la operación.')));
       };
 
-      const timeout = method === 'login' ? LOGIN_TIMEOUT : (isHeavy(method, args) ? HEAVY_TIMEOUT : NORMAL_TIMEOUT);
-      const timer = window.setTimeout(() => finish(new Error('La operación está tardando demasiado. Comprueba si el cambio quedó guardado antes de reintentarlo.')), timeout);
+      const registering = method === 'siraApi' && args[1] === 'createStudent' && args[2]?.[0]?.requestId;
+      const timeout = registering ? REGISTRATION_TIMEOUT : (method === 'login' ? LOGIN_TIMEOUT : (isHeavy(method, args) ? HEAVY_TIMEOUT : NORMAL_TIMEOUT));
+      const timer = window.setTimeout(() => {
+        const error = new Error('La operación está tardando demasiado. Comprueba si el cambio quedó guardado antes de reintentarlo.');
+        error.code = 'SIRA_RPC_TIMEOUT';
+        finish(error);
+      }, timeout);
       window.addEventListener('message', onMessage);
       document.body.append(frame, form);
       try { form.submit(); } catch (err) {
@@ -104,7 +110,7 @@
           const args = Array.prototype.slice.call(arguments);
           request(prop, args).then(
             value => { if (success) success(value); },
-            error => { if (failure) failure({ message: error.message || String(error) }); }
+            error => { if (failure) failure({ message: error.message || String(error), code: error.code }); }
           );
         };
       }
