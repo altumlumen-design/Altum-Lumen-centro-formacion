@@ -759,9 +759,27 @@
     bindMaterialDownloadButtons(root);
     bindCountdowns(root);
     bindEvaluationCountdowns(root);
-    root.querySelector('[data-refresh-attempts]')?.addEventListener('click', event => {
-      event.currentTarget.disabled = true;
-      checkDynamicCourse();
+    root.querySelector('[data-refresh-attempts]')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const session = window.AltumAuth.getSession();
+      const version = courseCheckVersion;
+      const initialLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Actualizando intentos…';
+      try {
+        const result = await window.AltumAuth.fetchCourse(course.id, session, { refreshEvaluations: true });
+        if (!button.isConnected || materialPageHidden || version !== courseCheckVersion || window.AltumAuth.getSession()?.token !== session?.token) return;
+        if (!result?.ok || result.course?.id !== course.id) throw Error('No se pudieron actualizar los intentos.');
+        renderCourse(result.course);
+        root.querySelector('[data-refresh-attempts]')?.focus();
+      } catch (_error) {
+        if (button.isConnected) button.textContent = 'Reintentar actualización';
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false;
+          if (button.textContent === 'Actualizando intentos…') button.textContent = initialLabel;
+        }
+      }
     });
     root.querySelectorAll('[data-eval-id]').forEach(button => button.addEventListener('click', async () => {
       if (button.disabled) return;
@@ -793,6 +811,8 @@
     document.getElementById('dynamicErrorMessage').textContent = message || 'Inténtalo nuevamente desde tu Aula Virtual.';
     document.getElementById('dynamicError').hidden = false;
   }
+
+  document.getElementById('retryDynamicCourse')?.addEventListener('click', () => checkDynamicCourse());
 
   async function loadDynamicCourse(version) {
     const courseId = new URLSearchParams(window.location.search).get('id') || '';

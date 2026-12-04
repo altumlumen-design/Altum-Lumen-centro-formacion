@@ -209,7 +209,7 @@
         if (!trustedGoogleOrigin) return;
         finish(data.payload);
       };
-      const timeoutMs = action === 'aulaMaterialFile' ? 90000 : (Number(config.authTimeoutMs) || 20000);
+      const timeoutMs = action === 'aulaMaterialFile' ? 90000 : action === 'aulaCourse' ? (params.refreshEvaluations ? 60000 : 40000) : (Number(config.authTimeoutMs) || 20000);
       const timer = window.setTimeout(
         () => finish({ ok: false, code: 'REQUEST_TIMEOUT', message: action === 'aulaMaterialFile'
           ? 'El archivo está tardando demasiado en llegar. Vuelve a pulsar Descargar para intentarlo nuevamente.'
@@ -266,10 +266,12 @@
     finally { sessionRefreshes.delete(current.token); }
   }
 
-  async function fetchCourse(courseId, existingSession) {
+  async function fetchCourse(courseId, existingSession, options = {}) {
     const current = existingSession || readSession();
     if (!current?.token) return { ok: false, code: 'SESSION_EXPIRED', message: 'Debes iniciar sesión nuevamente.' };
-    return requestSira('aulaCourse', { token: current.token, courseId: String(courseId || '') });
+    const params = { token: current.token, courseId: String(courseId || '') };
+    if (options.refreshEvaluations) params.refreshEvaluations = '1';
+    return requestSira('aulaCourse', params);
   }
 
   function adoptVerifiedCourseUser(user, existingSession) {
