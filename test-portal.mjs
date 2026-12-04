@@ -1,104 +1,94 @@
+import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 
-const projectRoot = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(resolve(projectRoot, 'index.html'), 'utf8');
-const portalCss = readFileSync(resolve(projectRoot, 'portal-renovado.css'), 'utf8');
-const verificationHtml = readFileSync(resolve(projectRoot, 'verificacion.html'), 'utf8');
-const viteConfig = readFileSync(resolve(projectRoot, 'vite.config.js'), 'utf8');
-const dom = new JSDOM(html, {
-  runScripts: 'dangerously',
-  url: 'https://altum-lumen.test/'
-});
+const root = new URL('./', import.meta.url);
+const read = name => readFileSync(new URL(name, root), 'utf8');
+const frontend = read('portal-cf-2026.js');
+const pages = [];
 
-dom.window.eval(readFileSync(resolve(projectRoot, 'portal-renovado.js'), 'utf8'));
+function openPage(file) {
+  const dom = new JSDOM(read(file), {
+    url: 'https://centro.test/' + file,
+    pretendToBeVisual: true,
+    runScripts: 'outside-only'
+  });
+  pages.push(dom);
+  const { window } = dom;
+  window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  window.eval(frontend);
+  return window.document;
+}
 
-const { document } = dom.window;
-const requiredFiles = [
-  'cielo.jpg',
-  'portal-renovado.css',
-  'portal-renovado.js',
-  'assets/autoridad-norma-moreno.png',
-  'assets/publicaciones/aniversario-altum-lumen.jpg',
-  'assets/publicaciones/aula-virtual-altum-lumen.jpg',
-  'assets/publicaciones/canal-whatsapp.jpg',
-  'assets/publicaciones/ia-aplicada-derecho.jpg',
-  'assets/publicaciones/ley-idoneidad.jpg',
-  'assets/publicaciones/nuevo-reglamento-inviertepe.jpg'
-];
-
-for (const fileName of requiredFiles) {
-  if (!existsSync(resolve(projectRoot, fileName))) {
-    throw new Error(`Falta el recurso local ${fileName}`);
+try {
+  const home = openPage('index.html');
+  const vite = read('vite.config.js');
+  const routes = [
+    'oferta-academica.html', 'docentes.html', 'convenios.html', 'publicaciones.html', 'institucion.html',
+    'aula-virtual.html', 'verificacion.html', 'normativa.html', 'mesa-de-partes.html', 'libro-de-reclamaciones.html'
+  ];
+  for (const route of routes) {
+    assert.ok(home.querySelector('a[href="' + route + '"]'), 'Falta un enlace a ' + route);
+    assert.ok(vite.includes("'" + route + "'"), 'Falta la entrada de compilación de ' + route);
+    assert.ok(existsSync(new URL(route, root)), 'Falta el archivo de ' + route);
   }
-}
+  assert.ok(vite.includes("'directorio-expertos.html'"));
+  const dock = home.querySelector('.academic-dock');
+  assert.ok(dock.querySelector('[href="aula-virtual.html"]'));
+  assert.ok(dock.querySelector('[href="verificacion.html"]'));
+  assert.match(dock.querySelector('a.whatsapp').href, /^https:\/\/wa\.me\/51928928767/);
 
-if (/Base p[uú]blica cargada correctamente/i.test(verificationHtml)) {
-  throw new Error('El verificador no debe revelar mensajes internos sobre la carga de la base de datos.');
-}
+  const toggle = home.querySelector('.menu-toggle');
+  const drawer = home.querySelector('.mobile-drawer');
+  toggle.click();
+  assert.ok(home.body.classList.contains('menu-open'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(drawer.getAttribute('aria-hidden'), 'false');
+  home.querySelector('.mobile-overlay').click();
+  assert.ok(!home.body.classList.contains('menu-open'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(drawer.getAttribute('aria-hidden'), 'true');
 
-if (document.querySelectorAll('#offerGrid .offer').length !== 6) {
-  throw new Error('La oferta académica no generó sus seis tarjetas.');
-}
+  const offer = openPage('oferta-academica.html');
+  const levels = [...offer.querySelectorAll('[data-program]')];
+  assert.equal(levels.length, 6);
+  const executive = levels.find(button => button.textContent.includes('Programa Ejecutivo'));
+  assert.ok(executive);
+  executive.click();
+  assert.equal(executive.getAttribute('aria-selected'), 'true');
+  assert.match(offer.querySelector('[data-detail-title]').textContent, /Programa Ejecutivo/);
+  assert.match(offer.querySelector('[data-detail-hours]').textContent, /90 a 180 horas/);
 
-const executiveProgram = [...document.querySelectorAll('#offerGrid .offer')]
-  .find((card) => card.textContent.includes('Programas Ejecutivos'));
-if (!executiveProgram?.textContent.includes('90 a 180 horas académicas')) {
-  throw new Error('Falta el Programa Ejecutivo con su rango de horas académicas.');
-}
+  const institution = openPage('institucion.html');
+  const authoritiesTab = institution.querySelector('[data-tab="autoridades"]');
+  authoritiesTab.click();
+  const authorities = [...institution.querySelectorAll('[data-panel="autoridades"] [data-authority-open]')];
+  assert.equal(authorities.length, 3);
+  const director = authorities.find(button => button.dataset.role === 'Director Académico');
+  assert.match(director.dataset.resolution, /00018-2026-AL\/GG/);
+  const secretary = authorities.find(button => button.dataset.email === 'secretariageneral.altumlumen@gmail.com');
+  assert.match(secretary.dataset.role, /Secretar(io|ía) General/);
+  assert.match(secretary.dataset.resolution, /00025-2026-AL\/GG/);
+  director.click();
+  assert.ok(institution.querySelector('#authorityModal').hasAttribute('open'));
 
-const authoritiesText = document.querySelector('#autoridades')?.textContent ?? '';
-if (!authoritiesText.includes('RESOLUCIÓN DE GERENCIA GENERAL N° 00018-2026-AL/GG')
-    || authoritiesText.includes('Director Académico (DT)')) {
-  throw new Error('La designación del Director Académico no está actualizada.');
-}
-
-const secretaryEmail = document.querySelector('a[href="mailto:secretariageneral.altumlumen@gmail.com"]');
-if (!secretaryEmail
-    || !authoritiesText.includes('Norma Elena F. Moreno Mogollón')
-    || !authoritiesText.includes('RESOLUCIÓN DE GERENCIA GENERAL N° 00011-2026-AL/GG')) {
-  throw new Error('La Secretaría General no contiene nombre, correo y resolución válidos.');
-}
-
-if (!portalCss.includes('cielo.jpg?v=20260807-unificado')) {
-  throw new Error('El portal institucional no utiliza la versión unificada de cielo.jpg.');
-}
-
-if (!portalCss.includes('font-family: Inter')
-    || !portalCss.includes('font-size: clamp(30px, 3.55vw, 48px)')) {
-  throw new Error('El sistema tipográfico sobrio del portal no está aplicado.');
-}
-
-if (document.querySelectorAll('#publicaciones .publication-card').length !== 6) {
-  throw new Error('La sección de publicaciones no contiene seis tarjetas.');
-}
-
-for (const href of ['aula-virtual.html', 'verificacion.html', 'directorio-expertos.html']) {
-  if (!document.querySelector(`a[href="${href}"]`)) {
-    throw new Error(`Falta el acceso principal a ${href}`);
+  const publications = openPage('publicaciones.html');
+  const items = [...publications.querySelectorAll('main .editorial-feature, main .news-card, main .editorial-card, main .editorial-link')];
+  assert.equal(items.length, 6);
+  for (const item of items) {
+    const image = item.querySelector('img');
+    assert.ok(image?.alt);
+    assert.ok(existsSync(new URL(image.getAttribute('src'), root)));
   }
 
-  if (!viteConfig.includes(`'${href}'`)) {
-    throw new Error(`La ruta ${href} no está incluida en la compilación de producción.`);
-  }
+  const portalStyles = read('portal-cf-2026.css');
+  assert.match(portalStyles, /font-family:\s*Inter/);
+  assert.match(portalStyles, /url\(["']?cielo\.jpg["']?\)/);
+  assert.ok(existsSync(new URL('cielo.jpg', root)));
+  const verification = read('verificacion.html');
+  assert.doesNotMatch(verification, /Base p[uú]blica cargada correctamente|\/ decoding=/i);
+  console.log('Portal: oferta, autoridades, publicaciones, trámites y navegación adaptable del sitio vigente verificados.');
+} finally {
+  for (const dom of pages) dom.window.close();
 }
-
-const whatsappButton = document.querySelector('.whatsapp-float');
-if (!whatsappButton?.href.startsWith('https://wa.me/51928928767')) {
-  throw new Error('El botón flotante de WhatsApp no tiene el destino esperado.');
-}
-
-const menuToggle = document.querySelector('.menu-toggle');
-const header = document.querySelector('.topbar');
-menuToggle.click();
-if (!header.classList.contains('nav-open') || menuToggle.getAttribute('aria-expanded') !== 'true') {
-  throw new Error('El menú adaptable no abre correctamente.');
-}
-menuToggle.click();
-if (header.classList.contains('nav-open') || menuToggle.getAttribute('aria-expanded') !== 'false') {
-  throw new Error('El menú adaptable no cierra correctamente.');
-}
-
-console.log('Portal institucional: seis ofertas, tres autoridades, enlaces, publicaciones, WhatsApp y menú adaptable verificados.');

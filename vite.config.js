@@ -5,8 +5,12 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [{
-    name: 'documentos-publicos',
+    name: 'recursos-publicos',
     writeBundle({ dir }) {
+      // Los scripts clásicos conservan su orden de ejecución en la página.
+      for (const file of ['portal-cf-2026.js', 'aula-config.js', 'sira-bridge.js']) {
+        cpSync(resolve(import.meta.dirname, file), resolve(dir, file));
+      }
       for (const folder of ['normativa', 'tarifario']) {
         cpSync(
           resolve(import.meta.dirname, 'documentos', folder),
@@ -20,6 +24,11 @@ export default defineConfig({
     rollupOptions: {
       input: {
         portal: resolve(import.meta.dirname, 'index.html'),
+        ofertaAcademica: resolve(import.meta.dirname, 'oferta-academica.html'),
+        docentes: resolve(import.meta.dirname, 'docentes.html'),
+        convenios: resolve(import.meta.dirname, 'convenios.html'),
+        publicaciones: resolve(import.meta.dirname, 'publicaciones.html'),
+        institucion: resolve(import.meta.dirname, 'institucion.html'),
         normativa: resolve(import.meta.dirname, 'normativa.html'),
         tarifario: resolve(import.meta.dirname, 'tarifario.html'),
         mesaPartes: resolve(import.meta.dirname, 'mesa-de-partes.html'),
