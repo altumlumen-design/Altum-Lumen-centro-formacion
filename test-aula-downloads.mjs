@@ -9,7 +9,7 @@ const portalMarkup = await readFile(new URL('./aula-virtual.html', import.meta.u
 const pdfBytes = Buffer.from('%PDF-1.7\nSynthetic classroom download\n');
 const filePayload = () => ({ ok: true, name: 'synthetic-material.pdf', mime: 'application/pdf', size: pdfBytes.length, base64: pdfBytes.toString('base64') });
 const courseId = 'synthetic-course';
-const sources = { aulaAuth: 'SIRA_AULA_AUTH', aulaCourse: 'SIRA_AULA_COURSE', aulaMaterialFile: 'SIRA_AULA_MATERIAL', aulaSession: 'SIRA_AULA_SESSION' };
+const sources = { aulaAuth: 'SIRA_AULA_AUTH', aulaCourse: 'SIRA_AULA_COURSE', aulaCourseServices: 'SIRA_AULA_COURSE_SERVICES', aulaMaterialFile: 'SIRA_AULA_MATERIAL', aulaSession: 'SIRA_AULA_SESSION' };
 
 function courseFixture(count = 1, revision = 'revision-1') {
   return {
@@ -133,6 +133,34 @@ await test('ordinary authenticated access shows only the last four DNI digits an
   assert.equal(window.AltumAuth.getSession().token, 'synthetic-student-token');
   assert.equal(requests.length, 0);
 }));
+
+await test('course lessons appear while authorized certificates and balances are loading', () => {
+  let serviceCalls=0, complete, received;
+  return withFixture({reply(params,emit) {
+    if(params.action==='aulaCourse'){
+      assert.equal(params.coreOnly,'1');
+      return {ok:true,course:{...courseFixture(1),servicesPending:true},user:{name:'Estudiante de prueba',role:'student',courses:[courseId]}};
+    }
+    if(params.action==='aulaCourseServices'){
+      assert.equal(params.courseId,courseId);
+      assert.ok(params.token);
+      serviceCalls++;
+      if(serviceCalls===1){received=true;complete=emit;}
+      else return {ok:true,courseId,finance:{state:'AL_DIA',paid:100},certificate:{available:true,viewUrl:'https://example.test/certificado.pdf'}};
+    }
+  }},async ({window,buttons,requests})=>{
+    await waitFor(()=>received,'solicitud separada de servicios');
+    assert.equal(window.document.getElementById('dynamicCourse').hidden,false);
+    const annex=buttons()[0];
+    assert.ok(annex?.isConnected);
+    complete({ok:false,message:'Fallo temporal simulado'});
+    await waitFor(()=>window.document.querySelector('[data-course-services] button'),'reintento de servicios');
+    window.document.querySelector('[data-course-services] button').click();
+    await waitFor(()=>window.document.querySelector('.certificate-card'),'certificado');
+    assert.ok(annex.isConnected,'Actualizar los servicios no vuelve a pintar materiales');
+    assert.deepEqual(requests.map(x=>x.action),['aulaCourse','aulaCourseServices','aulaCourseServices']);
+  });
+});
 
 await test('a newly assigned course opens with one authorized request and updates the current user catalog', () => withFixture({
   localCourses: []

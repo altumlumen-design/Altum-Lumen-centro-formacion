@@ -686,6 +686,33 @@
     </section>`;
   }
 
+  function bindCourseServices(course, root) {
+    const host = root.querySelector('[data-course-services]');
+    const session = window.AltumAuth.getSession();
+    if (!host || !session) return;
+    const load = async () => {
+      host.textContent = 'Consultando certificados y estado económico…';
+      let result;
+      try { result = await window.AltumAuth.fetchCourseServices(course.id, session); }
+      catch (_error) {}
+      if (!host.isConnected || materialPageHidden || window.AltumAuth.getSession()?.token !== session.token) return;
+      if (result?.ok && result.courseId === course.id) {
+        const cards = financeCard(result.finance) + certificateCard(result.certificate);
+        if (cards) host.outerHTML = cards;
+        else host.remove();
+        return;
+      }
+      host.textContent = 'No pudimos consultar los certificados y el estado económico. ';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'mini-action';
+      retry.textContent = 'Reintentar consulta';
+      retry.addEventListener('click', load, {once:true});
+      host.appendChild(retry);
+    };
+    void load();
+  }
+
   function renderCourse(course) {
     clearPreparedMaterials();
     courseCountdownTimers.splice(0).forEach(timer => window.clearInterval(timer));
@@ -702,7 +729,8 @@
     const personSummary = [
       participant.name ? `<div class="student-summary-card"><small>Participante</small><strong>${esc(participant.name)}</strong><span>Acceso personal al curso</span></div>` : '',
       financeCard(course.finance),
-      certificateCard(course.certificate)
+      certificateCard(course.certificate),
+      course.servicesPending ? '<div class="student-summary-card" data-course-services role="status"></div>' : ''
     ].join('');
     const progress = courseProgressCard(course, academicSessions, now);
 
@@ -755,6 +783,7 @@
       </div>`;
 
     root.hidden = false;
+    bindCourseServices(course, root);
     bindCopyButtons(root);
     bindMaterialDownloadButtons(root);
     bindCountdowns(root);
@@ -822,7 +851,7 @@
     if (!session) { window.location.replace(`aula-virtual.html?login=1&nextCourse=${encodeURIComponent(courseId)}`); return; }
 
     // aulaCourse verifica en SIRA tanto el token como la asignación vigente.
-    const result = await window.AltumAuth.fetchCourse(courseId, session);
+    const result = await window.AltumAuth.fetchCourse(courseId, session, { coreOnly:true });
     if (version !== courseCheckVersion || materialPageHidden) return;
     if (window.AltumAuth.getSession()?.token !== session.token) {
       showError('No pudimos verificar el aula solicitada. Vuelve a Mis cursos y ábrela desde allí.'); return;

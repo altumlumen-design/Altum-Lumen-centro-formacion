@@ -18,7 +18,8 @@
 
   function isHeavy(method, args) {
     const operation = method === 'siraApi' ? String(args && args[1] || '') : method;
-    if (/upload|export|process|sync|migrate|publish|normalize|install|recover|createPedaBatch/i.test(operation)) return true;
+    if (/upload|export|process|sync|migrate|publish|normalize|install|recover|createPedaBatch/i.test(operation)
+        || operation === 'getProgramRegistrationForm' || operation === 'saveAulaProgramConfig') return true;
     try { return JSON.stringify(args || []).length > 2 * 1024 * 1024; } catch (_error) { return false; }
   }
 

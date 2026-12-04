@@ -160,6 +160,7 @@
       aulaAuth: 'SIRA_AULA_AUTH',
       aulaSession: 'SIRA_AULA_SESSION',
       aulaCourse: 'SIRA_AULA_COURSE',
+      aulaCourseServices: 'SIRA_AULA_COURSE_SERVICES',
       aulaMaterialFile: 'SIRA_AULA_MATERIAL',
       aulaEvaluationAccess: 'SIRA_AULA_EVALUATION'
     }[action];
@@ -271,7 +272,15 @@
     if (!current?.token) return { ok: false, code: 'SESSION_EXPIRED', message: 'Debes iniciar sesión nuevamente.' };
     const params = { token: current.token, courseId: String(courseId || '') };
     if (options.refreshEvaluations) params.refreshEvaluations = '1';
+    if (options.coreOnly) params.coreOnly = '1';
     return requestSira('aulaCourse', params);
+  }
+
+  function fetchCourseServices(courseId, session) {
+    if(!session?.token || readSession()?.token !== session.token) {
+      return Promise.resolve({ok:false,code:'SESSION_CHANGED'});
+    }
+    return requestSira('aulaCourseServices',{token:session.token,courseId:String(courseId || '')});
   }
 
   function adoptVerifiedCourseUser(user, existingSession) {
@@ -573,6 +582,7 @@
     authenticate,
     refreshSession,
     fetchCourse,
+    fetchCourseServices,
     adoptVerifiedCourseUser,
     fetchAdditionalMaterial,
     fetchSessionMaterial,
