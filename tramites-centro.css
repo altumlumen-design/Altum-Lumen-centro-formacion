@@ -93,6 +93,13 @@ button.secondary:not([disabled]):hover { color: var(--navy); background: #edf4f8
 .captcha, .actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem .85rem; }
 .captcha label { flex: 0 1 16rem; }
 .check-area { margin-top: 1.2rem; }
+.form-submit .signing-step { margin-top: 1rem; background: var(--surface); border-color: #c6d6df; }
+.signing-step .form-preview-actions { margin: .75rem 0 1rem; }
+.signing-step .form-preview-actions .secondary { background: var(--white); color: var(--navy); border-color: #839ba9; }
+.signing-step .form-preview-actions .secondary:hover { background: #edf4f8; color: var(--navy); }
+.signing-step .check-option { display: flex; align-items: flex-start; gap: .65rem; margin-top: .75rem; }
+.signing-step .attention-file-link { display: inline-block; margin-bottom: .5rem; }
+.signing-step #signed-file-status { margin-block: .35rem; overflow-wrap: anywhere; }
 .support, .permissions > p { color: var(--muted); margin: .5rem 0 0; font-size: .86rem; }
 .permissions .check-option { display: flex; align-items: flex-start; gap: .64rem; padding: .7rem .78rem; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); margin: .55rem 0; cursor: pointer; }
 .check-option input { flex: none; width: 1.1rem; height: 1.1rem; margin: .18rem 0 0; accent-color: var(--blue); }
