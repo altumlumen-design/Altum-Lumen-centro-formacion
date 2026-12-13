@@ -308,15 +308,45 @@
     return `<div class="student-summary-card"><small>Estado económico</small><strong>Sin saldo registrado</strong><span>No hay un saldo pendiente informado</span></div>`;
   }
 
-  function certificateCard(certificate) {
+  const awardIcon = '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M8 7h8M8 10h4m2 6-1 5 3-1 3 1-1-5"/><circle cx="16" cy="14" r="2.5"/></svg>';
+  const downloadIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>';
+
+  function certificateContent(certificate, courseId, pending = false) {
+    if (pending) return '<p class="certificate-state">Consultando tu certificado…</p>';
     if (certificate?.physicalPickup) {
-      return `<div class="student-summary-card"><small>${esc(certificate.title)}</small><strong>Disponible para recojo</strong><span>${esc(certificate.message)}</span></div>`;
+      return '<p class="certificate-state">Disponible para recojo</p><p>' +
+        esc(certificate.message || 'Comunícate con Dirección Académica para coordinar el recojo.') + '</p>';
     }
-    if (certificate?.expired) return `<div class="student-summary-card is-debt"><small>Certificado</small><strong>Plazo de descarga finalizado</strong><span>${esc(certificate.message || 'Solicita el duplicado del certificado.')}</span></div>`;
-    if (!certificate?.available) return '';
-    const download = safeUrl(certificate.downloadUrl) || safeUrl(certificate.viewUrl);
-    if (!download) return '';
-    return `<div class="student-summary-card certificate-card"><small>Certificado</small><strong>Disponible</strong><span>${certificate.message ? esc(certificate.message) : (certificate.issueDate ? `Emitido ${esc(formatDate(certificate.issueDate, false))}` : 'Documento académico emitido')}</span>${certificate.expiresDate ? `<span>Descarga disponible hasta ${esc(formatDate(certificate.expiresDate, false))}.</span>` : ''}<a class="mini-action" href="${esc(download)}" target="_blank" rel="noopener">Descargar certificado</a></div>`;
+    if (certificate?.expired) {
+      return '<p class="certificate-state">Plazo de descarga finalizado</p><p>' +
+        esc(certificate.message || 'Consulta a Dirección Académica para habilitar una nueva descarga.') + '</p>';
+    }
+    if (!certificate?.available) {
+      return '<p class="certificate-state">' + (certificate?.filePending
+        ? 'La emisión ya está registrada. El PDF está pendiente.' : 'Aún no hay un certificado emitido para esta matrícula.') + '</p>';
+    }
+    const until = formatDate(certificate.expiresDate, false);
+    const note = until ? '<p>Disponible hasta el <strong>' + esc(until) + '</strong>.</p>' : '<p>Tu documento está listo para guardar en PDF.</p>';
+    let button;
+    if (certificate.delivery === 'SIRA' && certificate.certificateId) {
+      button = '<button type="button" class="certificate-download" data-certificate-action data-material-resource="CERTIFICATE" data-course="' +
+        esc(courseId) + '" data-certificate-id="' + esc(certificate.certificateId) + '">' + downloadIcon +
+        '<span data-download-label>Descargar aquí</span><span class="certificate-format" aria-hidden="true">PDF</span></button>';
+    } else {
+      const url = safeUrl(certificate.downloadUrl) || safeUrl(certificate.viewUrl);
+      if (!url) return '<p class="certificate-state">El PDF está pendiente de publicación.</p>';
+      button = '<a class="certificate-download" href="' + esc(url) + '" target="_blank" rel="noopener">' +
+        downloadIcon + '<span>Descargar aquí</span><span class="certificate-format" aria-hidden="true">PDF</span></a>';
+    }
+    return note + '<div class="certificate-actions material-download-actions">' + button + '</div>';
+  }
+
+  function certificatePanel(course) {
+    if (!(course.participant?.role === 'student' || course.servicesPending || course.certificate)) return '';
+    return '<section id="aula-certificado" class="certificate-panel certificate-card" tabindex="-1" aria-labelledby="certificate-title">' +
+      '<div class="certificate-icon">' + awardIcon + '</div><div class="certificate-body"><h2 id="certificate-title">' +
+      esc(course.certificate?.title || 'Certificado del curso') + '</h2><div data-certificate-content aria-live="polite">' +
+      certificateContent(course.certificate, course.id, course.servicesPending) + '</div></div></section>';
   }
 
   function renderAgenda(sessions, now, todayKey) {
@@ -567,7 +597,7 @@
 
   function materialDownloadKey(button) {
     const token = String(window.AltumAuth.getSession()?.token || '');
-    return token ? JSON.stringify([token, button.dataset.materialResource || 'ADDITIONAL', button.dataset.course || '', button.dataset.session || '', button.dataset.slot || '', button.dataset.revision || '']) : '';
+    return token ? JSON.stringify([token, button.dataset.materialResource || 'ADDITIONAL', button.dataset.course || '', button.dataset.session || '', button.dataset.slot || '', button.dataset.revision || '', button.dataset.certificateId || '']) : '';
   }
 
   function prepareMaterialDownload(button, feedback, payload, fallbackName, requestKey) {
@@ -580,14 +610,16 @@
     link.target = '_self';
     link.download = String(payload.name || fallbackName);
     link.className = 'class-resource is-material material-save-link';
-    link.textContent = 'Guardar archivo';
+    link.textContent = button.dataset.certificateId ? 'Guardar PDF' : 'Guardar archivo';
     link.setAttribute('aria-label', `Guardar archivo: ${link.download}`);
     link.dataset.materialSave = '';
     setMaterialFeedback(feedback, 'Archivo preparado.');
     feedback.appendChild(link);
-    const entry = { url, link, feedback, button, key: requestKey, expiresAt: Date.now() + MATERIAL_READY_MS, timer: null };
+    const deadline = button.dataset.certificateId ? Date.parse(payload.expiresDate) : NaN;
+    const duration = Math.min(MATERIAL_READY_MS, Number.isFinite(deadline) ? Math.max(0, deadline - Date.now()) : MATERIAL_READY_MS);
+    const entry = { url, link, feedback, button, key: requestKey, expiresAt: Date.now() + duration, timer: null };
     preparedMaterials.add(entry);
-    entry.timer = window.setTimeout(() => releasePreparedMaterial(entry, 'El enlace de descarga venció. Vuelve a pulsar Descargar para preparar el archivo.'), MATERIAL_READY_MS);
+    entry.timer = window.setTimeout(() => releasePreparedMaterial(entry, 'El enlace de descarga venció. Vuelve a pulsar Descargar para preparar el archivo.'), duration);
     link.addEventListener('click', event => {
       if (!entry.key || entry.key !== materialDownloadKey(button) || Date.now() >= entry.expiresAt) {
         event.preventDefault();
@@ -602,11 +634,13 @@
   }
 
   function bindMaterialDownloadButtons(root) {
-    root.querySelectorAll('[data-additional-action], [data-material-action]').forEach(button => {
+    root.querySelectorAll('[data-additional-action], [data-material-action], [data-certificate-action]').forEach(button => {
       button.addEventListener('click', async () => {
         if (button.disabled) return;
-        const name = button.dataset.name || 'material adicional';
-        const original = button.textContent;
+        const certificateId = button.dataset.certificateId;
+        const name = certificateId ? 'certificado.pdf' : button.dataset.name || 'material adicional';
+        const label = button.querySelector('[data-download-label]') || button;
+        const original = label.textContent;
         const feedback = materialFeedback(button);
         const requestKey = materialDownloadKey(button);
         const prepared = [...preparedMaterials].find(entry => entry.button === button && requestKey && entry.key === requestKey && entry.expiresAt > Date.now() && entry.link.isConnected);
@@ -618,15 +652,16 @@
         [...preparedMaterials].filter(entry => entry.button === button).forEach(entry => releasePreparedMaterial(entry));
         feedback.querySelector('[data-material-login]')?.remove();
         button.disabled = true;
-        button.textContent = 'Descargando…';
+        label.textContent = 'Descargando…';
         button.setAttribute('aria-busy', 'true');
         feedback.hidden = true;
         feedback.removeAttribute('role');
         feedback.removeAttribute('aria-live');
         try {
-          const result = button.dataset.materialResource === 'MAIN'
-            ? await window.AltumAuth.fetchSessionMaterial(button.dataset.course, Number(button.dataset.session || 0), button.dataset.revision || '')
-            : await window.AltumAuth.fetchAdditionalMaterial(button.dataset.course, Number(button.dataset.session || 0), button.dataset.slot, button.dataset.revision || '');
+          let result;
+          if (certificateId) result = await window.AltumAuth.fetchCertificate(button.dataset.course, certificateId);
+          else if (button.dataset.materialResource === 'MAIN') result = await window.AltumAuth.fetchSessionMaterial(button.dataset.course, Number(button.dataset.session || 0), button.dataset.revision || '');
+          else result = await window.AltumAuth.fetchAdditionalMaterial(button.dataset.course, Number(button.dataset.session || 0), button.dataset.slot, button.dataset.revision || '');
           if (!button.isConnected || materialPageHidden) return;
           if (requestKey !== materialDownloadKey(button)) {
             setMaterialFeedback(feedback, 'La sesión o el material cambió. Vuelve a pulsar Descargar para recibir el archivo vigente.', true);
@@ -635,12 +670,15 @@
           if (materialSessionExpired(result, button.dataset.course, feedback)) return;
           if (result?.code === 'MATERIAL_CHANGED') { await refreshChangedMaterials(button, feedback); return; }
           if (!result?.ok || !result?.base64) throw new Error(result?.message || 'El archivo no pudo entregarse. Vuelve a pulsar Descargar.');
+          if (certificateId && (result.certificateId !== certificateId || result.courseId !== button.dataset.course || result.delivery !== 'SIRA' || result.mime !== 'application/pdf')) {
+            throw new Error('La respuesta no corresponde al certificado solicitado. Vuelve a pulsar Descargar.');
+          }
           prepareMaterialDownload(button, feedback, result, name, requestKey);
         } catch (error) {
           if (button.isConnected) setMaterialFeedback(feedback, error?.message || 'No fue posible recibir el archivo. Vuelve a pulsar Descargar.', true);
         } finally {
           button.disabled = false;
-          button.textContent = original;
+          label.textContent = original;
           button.removeAttribute('aria-busy');
         }
       });
@@ -654,7 +692,7 @@
     tick(); courseCountdownTimers.push(window.setInterval(tick, 30000));
   }
 
-  function renderCourseIndex(sessions, hasOverview, hasLive, hasEvaluations) {
+  function renderCourseIndex(sessions, hasOverview, hasLive, hasEvaluations, hasCertificate) {
     return `<nav class="class-index" aria-label="Contenido del curso">
         <ul>
           ${hasOverview ? '<li><a href="#aula-resumen">Resumen</a></li>' : ''}
@@ -662,6 +700,7 @@
           <li><a href="#aula-sesiones">Sesiones y recursos</a></li>
           <li><a href="#aula-cronograma">Cronograma</a></li>
           ${hasEvaluations ? '<li><a href="#aula-evaluaciones">Evaluaciones</a></li>' : ''}
+          ${hasCertificate ? '<li><a class="certificate-index" href="#aula-certificado">Certificado</a></li>' : ''}
           <li><a href="#aula-informacion">Información académica</a></li>
         </ul>
         ${sessions.length ? `<details class="class-index-sessions">
@@ -688,27 +727,34 @@
 
   function bindCourseServices(course, root) {
     const host = root.querySelector('[data-course-services]');
+    const content = root.querySelector('[data-certificate-content]');
     const session = window.AltumAuth.getSession();
-    if (!host || !session) return;
+    if (!host || !content || !session) return;
     const load = async () => {
-      host.textContent = 'Consultando certificados y estado económico…';
+      root.querySelector('#certificate-title').textContent = 'Certificado del curso';
+      content.innerHTML = certificateContent(null, course.id, true);
+      host.textContent = 'Consultando estado económico…';
       let result;
       try { result = await window.AltumAuth.fetchCourseServices(course.id, session); }
       catch (_error) {}
-      if (!host.isConnected || materialPageHidden || window.AltumAuth.getSession()?.token !== session.token) return;
+      if (!content.isConnected || materialPageHidden || window.AltumAuth.getSession()?.token !== session.token) return;
       if (result?.ok && result.courseId === course.id) {
-        const cards = financeCard(result.finance) + certificateCard(result.certificate);
-        if (cards) host.outerHTML = cards;
+        root.querySelector('#certificate-title').textContent = result.certificate?.title || 'Certificado del curso';
+        content.innerHTML = certificateContent(result.certificate, course.id);
+        bindMaterialDownloadButtons(content);
+        const finance = financeCard(result.finance);
+        if (finance) host.outerHTML = finance;
         else host.remove();
         return;
       }
-      host.textContent = 'No pudimos consultar los certificados y el estado económico. ';
+      host.textContent = 'Estado económico pendiente de consulta.';
+      content.innerHTML = '<p class="certificate-state">No pudimos consultar tu certificado.</p>';
       const retry = document.createElement('button');
       retry.type = 'button';
-      retry.className = 'mini-action';
+      retry.className = 'certificate-download';
       retry.textContent = 'Reintentar consulta';
-      retry.addEventListener('click', load, {once:true});
-      host.appendChild(retry);
+      retry.addEventListener('click', load, { once: true });
+      content.appendChild(retry);
     };
     void load();
   }
@@ -726,11 +772,11 @@
     const now = new Date(), todayKey = dateParts(now);
     const courseTitle = course.title || course.shortTitle || 'Curso';
     const live = liveClassCard(course, academicSessions, now, todayKey);
+    const certificate = certificatePanel(course);
     const personSummary = [
       participant.name ? `<div class="student-summary-card"><small>Participante</small><strong>${esc(participant.name)}</strong><span>Acceso personal al curso</span></div>` : '',
       financeCard(course.finance),
-      certificateCard(course.certificate),
-      course.servicesPending ? '<div class="student-summary-card" data-course-services role="status"></div>' : ''
+      course.servicesPending ? '<div class="student-summary-card" data-course-services role="status">Consultando estado económico…</div>' : ''
     ].join('');
     const progress = courseProgressCard(course, academicSessions, now);
 
@@ -759,7 +805,8 @@
       </section>
 
       <div class="class-shell class-dashboard">
-        ${renderCourseIndex(academicSessions, Boolean(personSummary || progress), Boolean(live), Boolean(evaluations.length))}
+        ${renderCourseIndex(academicSessions, Boolean(personSummary || progress), Boolean(live), Boolean(evaluations.length), Boolean(certificate))}
+        ${certificate}
         ${personSummary || progress ? `<section id="aula-resumen" aria-label="Resumen del curso" tabindex="-1">
           ${personSummary ? `<div class="student-summary-grid">${personSummary}</div>` : ''}
           ${progress}

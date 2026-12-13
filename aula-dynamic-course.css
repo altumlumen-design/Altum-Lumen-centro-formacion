@@ -105,3 +105,70 @@
 @media (prefers-reduced-motion: reduce) {
   .dynamic-spinner { animation: none; }
 }
+
+
+.certificate-panel {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin: 0 0 18px;
+  padding: clamp(15px, 3vw, 24px);
+  border: 1px solid #c3d9e7;
+  border-inline-start: 4px solid #1d6287;
+  border-radius: 16px;
+  color: #173449;
+  background: linear-gradient(105deg, #eaf4fa 0%, #fff 76%);
+}
+.certificate-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+  background: #d7eaf6;
+  color: #125274;
+}
+.certificate-body { min-width: 0; overflow-wrap: anywhere; }
+.certificate-body h2 { margin: 1px 0 5px; color: #0e3451; font-size: clamp(19px, 2.8vw, 23px); line-height: 1.2; }
+.certificate-body p { margin: 0; color: #405568; font-size: .9rem; line-height: 1.5; }
+.certificate-body .certificate-state { font-weight: 600; }
+.certificate-actions { margin-top: 11px; }
+.certificate-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 9px 16px;
+  border: 1px solid #0b4b68;
+  border-radius: 10px;
+  background: #115676;
+  color: #fff;
+  font: inherit;
+  font-size: .94rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+[data-certificate-content] > .certificate-download { margin-top: 10px; }
+.certificate-download:not(:disabled):hover { background: #0e405b; }
+.certificate-download:focus-visible { outline: 3px solid #267fb3; outline-offset: 3px; }
+.certificate-download:disabled { cursor: wait; opacity: .86; }
+.certificate-download svg { flex: 0 0 auto; }
+.certificate-format { padding-inline-start: 9px; border-inline-start: 1px solid #92bfd0; color: #e2f1f7; font-size: .75rem; }
+.certificate-actions .material-save-link { width: auto; min-height: 44px; }
+.class-index .certificate-index { color: #115676; background: #e5f3fa; }
+#aula-certificado { scroll-margin-top: 88px; }
+@media (max-width: 620px) {
+  .certificate-panel { grid-template-columns: 39px minmax(0, 1fr); gap: 10px; }
+  .certificate-icon { width: 39px; height: 39px; border-radius: 10px; }
+  .certificate-icon svg { width: 23px; height: 23px; }
+}
+@media (max-width: 380px) {
+  .certificate-panel { grid-template-columns: minmax(0, 1fr); }
+  .certificate-actions .certificate-download { width: 100%; }
+}

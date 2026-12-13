@@ -9,7 +9,7 @@ const portalMarkup = await readFile(new URL('./aula-virtual.html', import.meta.u
 const pdfBytes = Buffer.from('%PDF-1.7\nSynthetic classroom download\n');
 const filePayload = () => ({ ok: true, name: 'synthetic-material.pdf', mime: 'application/pdf', size: pdfBytes.length, base64: pdfBytes.toString('base64') });
 const courseId = 'synthetic-course';
-const sources = { aulaAuth: 'SIRA_AULA_AUTH', aulaCourse: 'SIRA_AULA_COURSE', aulaCourseServices: 'SIRA_AULA_COURSE_SERVICES', aulaMaterialFile: 'SIRA_AULA_MATERIAL', aulaSession: 'SIRA_AULA_SESSION' };
+const sources = { aulaAuth: 'SIRA_AULA_AUTH', aulaCourse: 'SIRA_AULA_COURSE', aulaCourseServices: 'SIRA_AULA_COURSE_SERVICES', aulaMaterialFile: 'SIRA_AULA_MATERIAL', aulaCertificateFile: 'SIRA_AULA_CERTIFICATE', aulaSession: 'SIRA_AULA_SESSION' };
 
 function courseFixture(count = 1, revision = 'revision-1') {
   return {
@@ -154,12 +154,77 @@ await test('course lessons appear while authorized certificates and balances are
     const annex=buttons()[0];
     assert.ok(annex?.isConnected);
     complete({ok:false,message:'Fallo temporal simulado'});
-    await waitFor(()=>window.document.querySelector('[data-course-services] button'),'reintento de servicios');
-    window.document.querySelector('[data-course-services] button').click();
-    await waitFor(()=>window.document.querySelector('.certificate-card'),'certificado');
+    await waitFor(()=>window.document.querySelector('[data-certificate-content] button'),'reintento de servicios');
+    window.document.querySelector('[data-certificate-content] button').click();
+    await waitFor(()=>window.document.querySelector('#aula-certificado a.certificate-download'),'certificado');
     assert.ok(annex.isConnected,'Actualizar los servicios no vuelve a pintar materiales');
     assert.deepEqual(requests.map(x=>x.action),['aulaCourse','aulaCourseServices','aulaCourseServices']);
   });
+});
+
+const fixtureCertificate = { available: true, delivery: 'SIRA', certificateId: 'certificate-fixture', title: 'Certificado' };
+
+await test('the award button downloads a PDF from SIRA without Google credentials and keeps an explicit save link', () => withFixture({
+  blockAuto: true,
+  reply(params) {
+    if (params.action === 'aulaCourse') {
+      assert.equal(params.certificateDelivery, 'sira');
+      return { ok: true, course: { ...courseFixture(), certificate: fixtureCertificate } };
+    }
+    assert.equal(params.action, 'aulaCertificateFile');
+    assert.equal(params.courseId, courseId);
+    assert.equal(params.certificateId, fixtureCertificate.certificateId);
+    assert.equal(params.token, 'synthetic-student-token');
+    assert.equal(params.email, undefined);
+    assert.equal(params.fileId, undefined);
+    return { ...filePayload(), ...fixtureCertificate, courseId, name: 'certificado-fixture.pdf' };
+  }
+}, async ({window, requests, anchorClicks, liveUrls}) => {
+  const doc = window.document;
+  assert.ok(doc.querySelector('a[href="#aula-certificado"]'));
+  const button = doc.querySelector('[data-certificate-action]');
+  assert.ok(button.querySelector('svg'));
+  assert.match(button.textContent, /Descargar aquí/);
+  button.click();
+  button.click();
+  await waitFor(() => doc.querySelector('#aula-certificado [data-material-save]'), 'enlace expreso para guardar el certificado');
+  const link = doc.querySelector('#aula-certificado [data-material-save]');
+  assert.equal(anchorClicks.length, 1);
+  assert.equal(link.textContent, 'Guardar PDF');
+  assert.equal(link.download, 'certificado-fixture.pdf');
+  assert.equal(liveUrls.get(link.href).size, pdfBytes.length);
+  assert.equal(requests.filter(x => x.action === 'aulaCertificateFile').length, 1);
+  link.click();
+  assert.equal(anchorClicks.length, 2);
+  assert.ok(button.querySelector('svg'), 'El icono debe conservarse después de la descarga.');
+}));
+
+await test('a response for another certificate cannot prepare a file', () => withFixture({
+  reply(params) {
+    if (params.action === 'aulaCourse') return { ok: true, course: { ...courseFixture(), certificate: fixtureCertificate } };
+    return { ...filePayload(), delivery: 'SIRA', courseId, certificateId: 'otro-documento' };
+  }
+}, async ({window, liveUrls}) => {
+  window.document.querySelector('[data-certificate-action]').click();
+  await waitFor(() => window.document.querySelector('#aula-certificado [role="alert"]'), 'rechazo de otro documento');
+  assert.equal(liveUrls.size, 0);
+  assert.equal(window.document.querySelector('#aula-certificado [data-material-save]'), null);
+}));
+
+await test('an expired certificate and a document for physical pickup show their actual states', async () => {
+  for (const [certificate, state] of [
+    [{expired:true,title:'Certificado'},'Plazo de descarga finalizado'],
+    [{physicalPickup:true,title:'Diploma físico'},'Disponible para recojo']
+  ]) {
+    await withFixture({
+      reply: () => ({ ok: true, course: { ...courseFixture(), certificate } })
+    }, ({window, requests}) => {
+      const panel = window.document.querySelector('#aula-certificado');
+      assert.ok(panel.textContent.includes(state));
+      assert.equal(panel.querySelector('[data-certificate-action]'), null);
+      assert.deepEqual(requests.map(x=>x.action), ['aulaCourse']);
+    });
+  }
 });
 
 await test('a newly assigned course opens with one authorized request and updates the current user catalog', () => withFixture({

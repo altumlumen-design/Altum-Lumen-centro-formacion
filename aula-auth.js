@@ -162,6 +162,7 @@
       aulaCourse: 'SIRA_AULA_COURSE',
       aulaCourseServices: 'SIRA_AULA_COURSE_SERVICES',
       aulaMaterialFile: 'SIRA_AULA_MATERIAL',
+      aulaCertificateFile: 'SIRA_AULA_CERTIFICATE',
       aulaEvaluationAccess: 'SIRA_AULA_EVALUATION'
     }[action];
     if (!expectedSource) return Promise.resolve({ ok: false, message: 'Solicitud de Aula no válida.' });
@@ -210,9 +211,10 @@
         if (!trustedGoogleOrigin) return;
         finish(data.payload);
       };
-      const timeoutMs = action === 'aulaMaterialFile' ? 90000 : action === 'aulaCourse' ? (params.refreshEvaluations ? 60000 : 40000) : (Number(config.authTimeoutMs) || 20000);
+      const isFile = action === 'aulaMaterialFile' || action === 'aulaCertificateFile';
+      const timeoutMs = isFile ? 90000 : action === 'aulaCourse' ? (params.refreshEvaluations ? 60000 : 40000) : (Number(config.authTimeoutMs) || 20000);
       const timer = window.setTimeout(
-        () => finish({ ok: false, code: 'REQUEST_TIMEOUT', message: action === 'aulaMaterialFile'
+        () => finish({ ok: false, code: 'REQUEST_TIMEOUT', message: isFile
           ? 'El archivo está tardando demasiado en llegar. Vuelve a pulsar Descargar para intentarlo nuevamente.'
           : 'SIRA está tardando demasiado en responder. Inténtalo nuevamente.' }),
         timeoutMs
@@ -270,7 +272,7 @@
   async function fetchCourse(courseId, existingSession, options = {}) {
     const current = existingSession || readSession();
     if (!current?.token) return { ok: false, code: 'SESSION_EXPIRED', message: 'Debes iniciar sesión nuevamente.' };
-    const params = { token: current.token, courseId: String(courseId || '') };
+    const params = { token: current.token, courseId: String(courseId || ''), certificateDelivery: 'sira' };
     if (options.refreshEvaluations) params.refreshEvaluations = '1';
     if (options.coreOnly) params.coreOnly = '1';
     return requestSira('aulaCourse', params);
@@ -280,7 +282,7 @@
     if(!session?.token || readSession()?.token !== session.token) {
       return Promise.resolve({ok:false,code:'SESSION_CHANGED'});
     }
-    return requestSira('aulaCourseServices',{token:session.token,courseId:String(courseId || '')});
+    return requestSira('aulaCourseServices',{token:session.token,courseId:String(courseId || ''),certificateDelivery:'sira'});
   }
 
   function adoptVerifiedCourseUser(user, existingSession) {
@@ -301,6 +303,12 @@
       slot: String(slot || ''),
       revision: String(revision || '')
     });
+  }
+
+  function fetchCertificate(courseId, certificateId) {
+    const token = readSession()?.token;
+    if (!token) return Promise.resolve({ ok: false, code: 'SESSION_EXPIRED', message: 'Debes iniciar sesión nuevamente.' });
+    return requestSira('aulaCertificateFile', { token, courseId: String(courseId || ''), certificateId: String(certificateId || '') });
   }
 
   async function fetchSessionMaterial(courseId, sessionNumber, revision, existingSession) {
@@ -586,6 +594,7 @@
     adoptVerifiedCourseUser,
     fetchAdditionalMaterial,
     fetchSessionMaterial,
+    fetchCertificate,
     fetchEvaluation: (courseId,evaluationId) => requestSira('aulaEvaluationAccess', {token:readSession()?.token||'',courseId,evaluationId}),
     clearSession,
     getSession: readSession,
