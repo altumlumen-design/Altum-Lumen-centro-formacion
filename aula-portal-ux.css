@@ -258,14 +258,15 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
   display:none !important;
 }
 
+@media (min-width: 701px) {
+  body.aula-portal.portal-ux-ready .portal-course-image { aspect-ratio: 16 / 11; }
+}
+
 /* Tablet: evita tres columnas demasiado estrechas. */
 @media (min-width:701px) and (max-width:1080px){
   body.aula-portal.portal-ux-ready .portal-course-grid{
     grid-template-columns:repeat(2,minmax(0,1fr)) !important;
     gap:14px !important;
-  }
-  body.aula-portal.portal-ux-ready .portal-course-image{
-    aspect-ratio:16/10;
   }
 }
 
@@ -304,7 +305,7 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
     min-width:0;
     min-height:194px;
     display:grid !important;
-    grid-template-columns:112px minmax(0,1fr) !important;
+    grid-template-columns:120px minmax(0,1fr) !important;
     grid-template-rows:1fr !important;
     align-items:stretch;
     overflow:hidden !important;
@@ -317,8 +318,8 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
     position:relative !important;
     grid-column:1 !important;
     grid-row:1 !important;
-    width:112px !important;
-    max-width:112px !important;
+    width:120px !important;
+    max-width:120px !important;
     min-width:0 !important;
     height:100% !important;
     min-height:0 !important;
@@ -462,12 +463,12 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
 /* Teléfonos muy estrechos: aún conserva dos columnas internas sin invadir texto. */
 @media (max-width:390px){
   body.aula-portal.portal-ux-ready .portal-course-card{
-    grid-template-columns:98px minmax(0,1fr) !important;
+    grid-template-columns:104px minmax(0,1fr) !important;
     min-height:188px;
   }
   body.aula-portal.portal-ux-ready .portal-course-image{
-    width:98px !important;
-    max-width:98px !important;
+    width:104px !important;
+    max-width:104px !important;
   }
   body.aula-portal.portal-ux-ready .portal-course-body{
     padding:12px 10px 10px !important;
@@ -486,11 +487,11 @@ body.aula-portal.portal-ux-ready .portal-course-card[hidden]{
   .portal-ux-filter button{font-size:9px;padding:0 5px}
   .portal-ux-filter button span{display:none}
   body.aula-portal.portal-ux-ready .portal-course-card{
-    grid-template-columns:88px minmax(0,1fr) !important;
+    grid-template-columns:92px minmax(0,1fr) !important;
   }
   body.aula-portal.portal-ux-ready .portal-course-image{
-    width:88px !important;
-    max-width:88px !important;
+    width:92px !important;
+    max-width:92px !important;
   }
   body.aula-portal.portal-ux-ready .portal-course-type{display:none}
   body.aula-portal.portal-ux-ready .portal-ux-schedule small{display:none}
