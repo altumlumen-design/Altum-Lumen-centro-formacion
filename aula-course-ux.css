@@ -71,7 +71,7 @@ body.aula-course.course-ux-ready *{scroll-margin-top:calc(var(--course-ux-header
     width: min(1440px, calc(100% - 40px));
     margin-inline: auto;
   }
-  .course-ux-index-ready > :not(.course-ux-nav) { grid-column: 2; min-width: 0; }
+  .course-ux-index-ready > :not(.course-ux-nav) { grid-column: 2; min-width: 0; max-width: 100%; }
   .course-ux-index-ready > .course-ux-nav {
     position: sticky;
     top: calc(var(--course-ux-header-offset) + 12px);
@@ -79,7 +79,7 @@ body.aula-course.course-ux-ready *{scroll-margin-top:calc(var(--course-ux-header
     margin-top: 14px;
   }
   .course-ux-nav nav { max-height: calc(100vh - var(--course-ux-header-offset) - 76px); }
-  body.aula-course.course-ux-ready .course-ux-index-ready :is(.container, .course-ux-academic, .course-ux-breadcrumb, .course-ux-overview) { width: 100% !important; }
+  body.aula-course.course-ux-ready .course-ux-index-ready :is(.container, .course-ux-academic, .course-ux-breadcrumb, .course-ux-overview, .live-class-wrap) { width: 100% !important; }
   body.aula-course.course-ux-ready .course-ux-index-ready > :is(.course-grid, .grid) { grid-template-columns: minmax(0, 1fr) minmax(210px, 29%) !important; }
   body.aula-course.course-ux-ready .course-ux-index-ready :is(.course-flyer, .flyer, .hero-thumb) { max-width: 120px; max-height: 125px; }
 }

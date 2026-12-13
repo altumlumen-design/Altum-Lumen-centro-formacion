@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '20261213-indice';
+  const VERSION = '20261213-indice-r2';
   const INDEX_DESKTOP = window.matchMedia('(min-width: 960px)');
   const MOBILE = window.matchMedia('(max-width: 760px)');
   const courses = Array.isArray(window.ALTUM_COURSES) ? window.ALTUM_COURSES : [];
