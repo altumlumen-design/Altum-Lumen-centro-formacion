@@ -5,6 +5,16 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [{
+    name: 'precargas-aula-pages',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        // GitHub Pages sirve los módulos originales. Vite ya precarga sus propios paquetes.
+        return html.replace(/^[ \t]*<link rel="modulepreload" data-pages-preload href="[^"]+">\r?\n/gm, '');
+      }
+    }
+  }, {
     name: 'recursos-publicos',
     writeBundle({ dir }) {
       // Los scripts clásicos conservan su orden de ejecución en la página.

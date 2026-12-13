@@ -510,12 +510,19 @@
     if (!Number.isSafeInteger(size) || size <= 0 || size > MATERIAL_MAX_BYTES || !encoded || encoded.length > Math.ceil(MATERIAL_MAX_BYTES / 3) * 4) {
       throw new Error('El archivo recibido no es válido. Vuelve a pulsar Descargar.');
     }
-    let raw;
-    try { raw = atob(encoded); }
-    catch (_error) { throw new Error('El archivo recibido está incompleto. Vuelve a pulsar Descargar.'); }
-    if (raw.length !== size) throw new Error('El archivo llegó incompleto. Vuelve a pulsar Descargar.');
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    let bytes;
+    try {
+      if (typeof Uint8Array.fromBase64 === 'function') {
+        bytes = Uint8Array.fromBase64(encoded);
+      } else {
+        const raw = atob(encoded);
+        bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+      }
+    } catch (_error) {
+      throw new Error('El archivo recibido está incompleto. Vuelve a pulsar Descargar.');
+    }
+    if (bytes.length !== size) throw new Error('El archivo llegó incompleto. Vuelve a pulsar Descargar.');
     const blob = new Blob([bytes], { type: payload?.mime || 'application/octet-stream' });
     if (blob.size !== size) throw new Error('No fue posible preparar el archivo completo. Vuelve a pulsar Descargar.');
     return blob;
@@ -763,7 +770,8 @@
     clearPreparedMaterials();
     courseCountdownTimers.splice(0).forEach(timer => window.clearInterval(timer));
     const root = document.getElementById('dynamicCourse');
-    const cover = safeUrl(course.coverUrl) || 'logo-centro-formacion.jpg';
+    const logo = document.querySelector('.aula-brand img')?.getAttribute('src') || 'logo-centro-formacion.jpg';
+    const cover = safeUrl(course.coverUrl) || logo;
     const allSessions = Array.isArray(course.sessions) ? course.sessions : [];
     const academicSessions = allSessions.filter(session => !isEvaluationOnlySession(session));
     const evaluations = collectEvaluations(course, allSessions);

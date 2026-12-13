@@ -152,6 +152,7 @@
   }
 
   function renderCourses(session) {
+    const logo = document.querySelector('.portal-brand img')?.getAttribute('src') || 'logo-centro-formacion.jpg';
     const grid = document.getElementById('courseGrid');
     const empty = document.getElementById('courseEmpty');
     const assigned = courseCatalog(session);
@@ -164,7 +165,7 @@
       const duration = course.duration || 'Consultar programa';
       return `<article class="portal-course-card ${archived ? 'portal-course-archive' : ''}" data-course-id="${escapeHtml(course.id)}" data-course-state="${state}" data-search="${escapeHtml(normalize(`${course.title} ${course.shortTitle} ${course.area} ${course.type}`))}">
         <div class="portal-course-image">
-          <img src="${escapeHtml(course.flyer || 'logo-centro-formacion.jpg')}" alt="" loading="lazy" decoding="async">
+          <img src="${escapeHtml(course.flyer || logo)}" alt="" loading="lazy" decoding="async">
           <span class="portal-status ${archived ? 'is-closed' : 'is-active'}">${escapeHtml(statusLabel(course))}</span>
         </div>
         <div class="portal-course-body">

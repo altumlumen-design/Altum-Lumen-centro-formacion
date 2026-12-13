@@ -25,11 +25,12 @@
   <!-- ALTUM SOCIAL PREVIEW END -->
 
   <meta name="theme-color" content="#0d263a">
-  <link rel="icon" type="image/jpeg" href="logo-centro-formacion.jpg">
+  <link rel="icon" type="image/webp" href="assets/performance/escudo-centro-aula.webp">
   <link rel="apple-touch-icon" href="logo-centro-formacion.jpg">
   <link rel="stylesheet" href="aula-estilos.css?v=20260807-1">
   <link rel="stylesheet" href="aula-portal-ux.css?v=20261203-aula">
   <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <script>
     try {
       if (sessionStorage.getItem('altum_aula_session_v7')) {
@@ -38,7 +39,12 @@
       }
     } catch (_error) {}
   </script>
-  <script type="module" src="aula-portal-entry.js?v=20261203-aula"></script>
+  <link rel="modulepreload" data-pages-preload href="aula-config.js?v=20260916-aula334">
+  <link rel="modulepreload" data-pages-preload href="aula-datos.js?v=20260810-final-r2">
+  <link rel="modulepreload" data-pages-preload href="aula-clean-routes.js?v=20260810-final-r2">
+  <link rel="modulepreload" data-pages-preload href="aula-auth.js?v=20261213-aula">
+  <link rel="modulepreload" data-pages-preload href="aula-portal.js?v=20261213-rendimiento">
+  <script type="module" src="aula-portal-entry.js?v=20261213-rendimiento"></script>
   <meta name="description" content="Accede al Aula Virtual de ALTUM LUMEN para consultar cursos asignados, sesiones, materiales y recursos académicos.">
   <!-- ALTUM SEO SEARCH START -->
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
@@ -51,7 +57,7 @@
     <section class="portal-login-shell" aria-labelledby="loginTitle">
       <aside class="portal-login-aside">
         <a class="portal-login-brand" href="index.html" aria-label="Ir al Centro de Formación y Capacitación Profesional">
-          <img src="logo-centro-formacion.jpg" alt="Altum Lumen" decoding="async">
+          <img src="assets/performance/escudo-centro-aula.webp" alt="Altum Lumen" width="72" height="72" decoding="async">
           <div>
             <span>Dirección Académica</span>
             <strong>Altum Lumen</strong>
@@ -100,7 +106,7 @@
     <header class="portal-header">
       <div class="portal-header-inner">
         <a class="portal-brand" href="index.html" aria-label="Ir al Centro de Formación y Capacitación Profesional">
-          <img src="logo-centro-formacion.jpg" alt="Altum Lumen" decoding="async">
+          <img src="assets/performance/escudo-centro-aula.webp" alt="Altum Lumen" width="52" height="52" decoding="async">
           <span><small>Centro de Formación</small><strong>Aula Virtual</strong></span>
         </a>
         <nav class="portal-header-nav" aria-label="Navegación del aula">
