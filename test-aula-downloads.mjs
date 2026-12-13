@@ -162,6 +162,24 @@ await test('course lessons appear while authorized certificates and balances are
   });
 });
 
+await test('the course index opens the selected session without fetching the course again', () => withFixture({
+  replyCourse() {
+    const course = courseFixture();
+    course.sessions.push({ id: 'session-2', number: 2, title: 'Second session' });
+    return { ok: true, course };
+  }
+}, async ({ window, requests }) => {
+  const { document } = window;
+  const link = document.querySelector('[data-course-index] a[href="#aula-sesion-2"]');
+  const session = document.getElementById('aula-sesion-2');
+  assert.equal(session.open, false);
+  link.click();
+  await waitFor(() => window.location.hash === '#aula-sesion-2', 'selected session anchor');
+  assert.equal(session.open, true);
+  assert.equal(link.getAttribute('aria-current'), 'location');
+  assert.deepEqual(requests.map(request => request.action), ['aulaCourse']);
+}));
+
 const fixtureCertificate = { available: true, delivery: 'SIRA', certificateId: 'certificate-fixture', title: 'Certificado' };
 
 await test('the award button downloads a PDF from SIRA without Google credentials and keeps an explicit save link', () => withFixture({

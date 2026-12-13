@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  const VERSION = '20261203-aula';
+  const VERSION = '20261213-indice';
+  const INDEX_DESKTOP = window.matchMedia('(min-width: 960px)');
   const MOBILE = window.matchMedia('(max-width: 760px)');
   const courses = Array.isArray(window.ALTUM_COURSES) ? window.ALTUM_COURSES : [];
   const scheduleApi = window.AltumSchedule || null;
@@ -111,9 +112,7 @@
 
   function scrollToTarget(target) {
     if (!target) return;
-    const nav = document.querySelector('.course-ux-nav');
-    const offset = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--course-ux-header-offset')) || 0)
-      + (nav ? nav.getBoundingClientRect().height : 0) + 12;
+    const offset = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--course-ux-header-offset')) || 0) + 12;
     const top = target.getBoundingClientRect().top + window.scrollY - offset;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -159,39 +158,87 @@
   }
 
   function createQuickNav() {
-    if (document.querySelector('.course-ux-nav')) return;
-    const hero = heroElement();
-    const live = document.querySelector('.live-class-wrap, .live-class-card');
-    const sessions = sessionsPanel();
-    const info = infoPanel();
-    const targets = [
-      { label: 'Resumen', icon: '⌂', target: hero },
-      { label: 'En vivo', icon: '●', target: live },
-      { label: 'Sesiones', icon: '▤', target: sessions },
-      { label: 'Información', icon: 'ⓘ', target: info },
-      { label: 'Normativa', icon: '▤', target: document.getElementById('courseAcademicInformation') }
-    ].filter((item, index, array) => item.target && array.findIndex((other) => other.target === item.target) === index);
-    if (targets.length < 2) return;
+    const main = document.querySelector('body.aula-course > main');
+    if (!main || main.querySelector('.course-ux-nav')) return;
+    const sections = [
+      ['Resumen', heroElement()],
+      ['Clase en vivo', document.querySelector('.live-class-wrap, .live-class-card')],
+      ['Sesiones y recursos', sessionsPanel()],
+      ['Información del curso', infoPanel()],
+      ['Información académica', document.getElementById('courseAcademicInformation')]
+    ].filter(([, target], index, items) => target && items.findIndex(item => item[1] === target) === index);
+    if (sections.length < 2) return;
 
-    const nav = document.createElement('nav');
-    nav.className = 'course-ux-nav';
-    nav.setAttribute('aria-label', 'Navegación rápida del curso');
-    const inner = document.createElement('div');
-    inner.className = 'course-ux-nav-inner';
-
-    targets.forEach((item) => {
+    const index = document.createElement('details');
+    index.className = 'course-ux-nav';
+    index.open = INDEX_DESKTOP.matches;
+    index.innerHTML = '<summary>Índice del curso</summary><nav aria-label="Contenido del curso"></nav>';
+    const nav = index.querySelector('nav');
+    const list = document.createElement('ul');
+    nav.appendChild(list);
+    const addItem = (parent, label, target) => {
+      const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'course-ux-nav-button';
-      button.innerHTML = `<span aria-hidden="true">${item.icon}</span><b>${item.label}</b>`;
-      button.addEventListener('click', () => scrollToTarget(item.target));
-      inner.appendChild(button);
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        const module = target.closest('details.module');
+        if (module) module.open = true;
+        if (target.classList.contains('course-ux-collapsed')) target.querySelector('.course-ux-toggle')?.click();
+        nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        button.setAttribute('aria-current', 'location');
+        if (!INDEX_DESKTOP.matches) index.open = false;
+        if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        scrollToTarget(target);
+      });
+      item.appendChild(button);
+      parent.appendChild(item);
+      return item;
+    };
+
+    function headingText(element) {
+      const container = element?.firstElementChild?.matches('div') ? element.firstElementChild : element;
+      return [...(container?.childNodes || [])].filter(child => child.nodeType === Node.TEXT_NODE)
+        .map(child => child.textContent.trim()).filter(Boolean).join(' ');
+    }
+
+    function addSessionItems(parent, nodes) {
+      const list = document.createElement('ol');
+      nodes.forEach((node, position) => {
+        const title = headingText(node.querySelector('h3'));
+        addItem(list, title || ('Sesión ' + (position + 1)), node);
+      });
+      parent.appendChild(list);
+    }
+
+    sections.forEach(([label, target]) => {
+      const item = addItem(list, label, target);
+      if (label !== 'Sesiones y recursos') return;
+      const byModule = new Map();
+      sessionNodes.filter(node => target.contains(node)).forEach(node => {
+        const module = node.closest('details.module');
+        if (!byModule.has(module)) byModule.set(module, []);
+        byModule.get(module).push(node);
+      });
+      byModule.forEach((nodes, module) => {
+        if (!module) { addSessionItems(item, nodes); return; }
+        const group = document.createElement('details');
+        group.className = 'course-ux-nav-module';
+        group.open = module.open;
+        const summary = document.createElement('summary');
+        summary.textContent = headingText(module.querySelector('summary')) || 'Módulo';
+        group.appendChild(summary);
+        addSessionItems(group, nodes);
+        item.appendChild(group);
+      });
     });
 
-    nav.appendChild(inner);
-    const header = document.querySelector('.aula-site-header, body.aula-course > header');
-    if (header) header.insertAdjacentElement('afterend', nav);
-    else document.body.insertAdjacentElement('afterbegin', nav);
+    main.style.setProperty('--course-index-rows', main.children.length);
+    main.prepend(index);
+    main.classList.add('course-ux-index-ready');
+    INDEX_DESKTOP.addEventListener?.('change', event => { index.open = event.matches; });
   }
 
   function createOverview() {
@@ -532,11 +579,11 @@
     observeHeader();
     enhanceExternalLinks();
     addCourseInformation();
-    createQuickNav();
     createOverview();
     enhanceLiveCard();
     enhanceSessions();
     enhanceModules();
+    createQuickNav();
     enhanceInfoPanel();
     markStatusPills();
     createDock();

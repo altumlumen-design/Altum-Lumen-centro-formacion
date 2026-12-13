@@ -18,7 +18,7 @@ export default defineConfig({
     name: 'recursos-publicos',
     writeBundle({ dir }) {
       // Los scripts clásicos conservan su orden de ejecución en la página.
-      for (const file of ['portal-cf-2026.js', 'aula-config.js', 'sira-bridge.js']) {
+      for (const file of ['portal-cf-2026.js', 'aula-config.js', 'sira-bridge.js', 'aula-course-ux.css']) {
         cpSync(resolve(import.meta.dirname, file), resolve(dir, file));
       }
       for (const folder of ['normativa', 'tarifario']) {

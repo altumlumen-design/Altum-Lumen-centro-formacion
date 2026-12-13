@@ -14,6 +14,14 @@
   let courseCheckVersion = 0;
   let courseVerifiedAt = 0;
   const dateFormats = new Map();
+  const desktopIndex = window.matchMedia?.('(min-width: 960px)');
+  let updateCourseAnchor = null;
+
+  desktopIndex?.addEventListener?.('change', event => {
+    const index = document.querySelector('[data-course-index]');
+    if (index) index.open = event.matches;
+  });
+  window.addEventListener('hashchange', () => updateCourseAnchor?.());
 
   window.addEventListener('pagehide', event => {
     materialPageHidden = true;
@@ -370,26 +378,30 @@
     const sharedZoom = courseZoomUrl(course, sessions);
     const future = sessions.filter(s => asDate(s.start) && asDate(s.start).getTime() >= now.getTime()).sort((a, b) => asDate(a.start) - asDate(b.start));
     const nextId = future[0]?.id || '';
+    const currentIndex = sessions.findIndex(session => scheduleState(session, now, todayKey, nextId).key === 'today');
+    const openIndex = currentIndex >= 0 ? currentIndex : 0;
     return sessions.map((session, index) => {
-      const st = scheduleState(session, now, todayKey, nextId), dateLine = session.start ? `${formatDate(session.start, true)}${session.end ? ` – ${formatTime(session.end)}` : ''}` : '';
-      return `<article id="aula-sesion-${index + 1}" class="class-session-card ${st.key === 'today' ? 'is-today' : ''}">
-        <div class="class-session-top">
-          <div class="class-session-number" aria-hidden="true">${esc(String(session.number || index + 1).padStart(2, '0'))}</div>
-          <div class="class-session-heading">
-            <span>Sesión ${esc(session.number || '')}</span>
-            <h3>${esc(session.title || `Sesión ${session.number || ''}`)}</h3>
+      const st = scheduleState(session, now, todayKey, nextId);
+      const dateLine = session.start ? `${formatDate(session.start, true)}${session.end ? ` – ${formatTime(session.end)}` : ''}` : '';
+      const number = session.number || index + 1;
+      return `<details id="aula-sesion-${index + 1}" class="class-session-card ${st.key === 'today' ? 'is-today' : ''}"${index === openIndex ? ' open' : ''}>
+        <summary class="class-session-top">
+          <span class="class-session-number" aria-hidden="true">${esc(String(number).padStart(2, '0'))}</span>
+          <span class="class-session-heading">
+            <span class="class-session-label">Sesión ${esc(number)}</span>
+            <strong>${esc(session.title || `Sesión ${number}`)}</strong>
             ${dateLine ? `<time>${esc(dateLine)}</time>` : ''}
             ${session.reprogrammed ? `<small class="session-reprogrammed">↻ Reprogramada${session.previousStart ? ` · antes: ${esc(formatDate(session.previousStart, false))}` : ''}</small>` : ''}
-          </div>
+          </span>
           <span class="agenda-status is-${esc(st.key)}">${esc(st.label)}</span>
-        </div>
+        </summary>
         <div class="class-session-actions resource-progress-grid">
           ${st.key === 'today' ? zoomResourceBlock(sharedZoom) : ''}
           ${resourceBlock(session.recordingUrl, 'Grabación / video', 'is-recording', '▶')}
           ${materialResourceBlock(course?.id || course?.courseId || '', session)}
           ${additionalMaterialResourceBlocks(course?.id || course?.courseId || '', session)}
         </div>
-      </article>`;
+      </details>`;
     }).join('');
   }
 
@@ -700,25 +712,57 @@
   }
 
   function renderCourseIndex(sessions, hasOverview, hasLive, hasEvaluations, hasCertificate) {
-    return `<nav class="class-index" aria-label="Contenido del curso">
+    return `<details class="class-index" data-course-index>
+      <summary><span class="class-index-mark" aria-hidden="true">☰</span><span>Índice del curso</span></summary>
+      <nav aria-label="Contenido del curso">
         <ul>
-          ${hasOverview ? '<li><a href="#aula-resumen">Resumen</a></li>' : ''}
           ${hasLive ? '<li><a href="#aula-en-vivo">Clase en vivo</a></li>' : ''}
-          <li><a href="#aula-sesiones">Sesiones y recursos</a></li>
-          <li><a href="#aula-cronograma">Cronograma</a></li>
+          <li><a href="#aula-sesiones">Sesiones y recursos</a>
+            ${sessions.length ? `<ol>${sessions.map((session, index) => {
+              const label = `Sesión ${session.number || index + 1}`;
+              const title = String(session.title || '').trim();
+              return `<li><a href="#aula-sesion-${index + 1}"><span>${esc(label)}</span>${title && title.toLowerCase() !== label.toLowerCase() ? `<strong>${esc(title)}</strong>` : ''}</a></li>`;
+            }).join('')}</ol>` : ''}
+          </li>
           ${hasEvaluations ? '<li><a href="#aula-evaluaciones">Evaluaciones</a></li>' : ''}
+          <li><a href="#aula-cronograma">Cronograma</a></li>
           ${hasCertificate ? '<li><a class="certificate-index" href="#aula-certificado">Certificado</a></li>' : ''}
+          ${hasOverview ? '<li><a href="#aula-resumen">Mi avance y matrícula</a></li>' : ''}
           <li><a href="#aula-informacion">Información académica</a></li>
         </ul>
-        ${sessions.length ? `<details class="class-index-sessions">
-          <summary>Índice de sesiones</summary>
-          <ol>${sessions.map((session, index) => {
-            const label = `Sesión ${session.number || index + 1}`;
-            const title = String(session.title || '').trim();
-            return `<li><a href="#aula-sesion-${index + 1}"><span>${esc(label)}</span>${title && title.toLowerCase() !== label.toLowerCase() ? `<strong>${esc(title)}</strong>` : ''}</a></li>`;
-          }).join('')}</ol>
-        </details>` : ''}
-      </nav>`;
+      </nav>
+    </details>`;
+  }
+
+  function bindCourseIndex(root) {
+    const index = root.querySelector('[data-course-index]');
+    index.open = desktopIndex?.matches ?? true;
+    const select = (hash) => {
+      const links = index.querySelectorAll('a[href^="#aula-"]');
+      links.forEach(link => {
+        if (link.hash === hash) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+      if (hash.startsWith('#aula-sesion-')) {
+        const session = document.getElementById(hash.slice(1));
+        if (session?.tagName === 'DETAILS') session.open = true;
+      }
+    };
+
+    updateCourseAnchor = () => select(window.location.hash || '#aula-sesiones');
+    updateCourseAnchor();
+    root.onclick = (event) => {
+      const link = event.target.closest('a[href^="#aula-"]');
+      if (!link) return;
+      select(link.hash);
+      if (desktopIndex && !desktopIndex.matches) {
+        index.open = false;
+        const target = document.getElementById(link.hash.slice(1));
+        (target?.querySelector(':scope > summary') || target)?.focus({ preventScroll: true });
+      }
+      // Un enlace a una sesión abre sus recursos antes de que el navegador
+      // desplace la vista hacia el ancla.
+    };
   }
 
   function renderAcademicInformation() {
@@ -770,8 +814,7 @@
     clearPreparedMaterials();
     courseCountdownTimers.splice(0).forEach(timer => window.clearInterval(timer));
     const root = document.getElementById('dynamicCourse');
-    const logo = document.querySelector('.aula-brand img')?.getAttribute('src') || 'logo-centro-formacion.jpg';
-    const cover = safeUrl(course.coverUrl) || logo;
+    const cover = safeUrl(course.coverUrl);
     const allSessions = Array.isArray(course.sessions) ? course.sessions : [];
     const academicSessions = allSessions.filter(session => !isEvaluationOnlySession(session));
     const evaluations = collectEvaluations(course, allSessions);
@@ -781,6 +824,7 @@
     const courseTitle = course.title || course.shortTitle || 'Curso';
     const live = liveClassCard(course, academicSessions, now, todayKey);
     const certificate = certificatePanel(course);
+    const community = whatsappCard(course);
     const personSummary = [
       participant.name ? `<div class="student-summary-card"><small>Participante</small><strong>${esc(participant.name)}</strong><span>Acceso personal al curso</span></div>` : '',
       financeCard(course.finance),
@@ -791,53 +835,63 @@
     document.title = `${course.shortTitle || course.title || 'Curso'} | Aula Virtual ALTUM LUMEN`;
 
     root.innerHTML = `
-      <section class="class-hero">
-        <div class="class-shell class-hero-grid">
-          <div class="class-cover"><img src="${esc(cover)}" alt="Portada de ${esc(course.shortTitle || courseTitle)}" decoding="async"></div>
-          <div class="class-hero-copy">
-            <nav class="class-breadcrumb" aria-label="Ubicación del curso">
-              <ol><li><a href="index.html">Inicio</a></li><li><a href="aula-virtual.html">Mis cursos</a></li><li aria-current="page">${esc(courseTitle)}</li></ol>
-            </nav>
-            <span class="class-kicker">${esc(course.type || 'Programa académico')} · Aula Virtual</span>
-            <h1>${esc(courseTitle)}</h1>
-            <p>${esc(course.description || 'Espacio académico para participantes matriculados.')}</p>
-            <div class="class-meta">
-              ${start ? `<div><small>Inicio</small><strong>${esc(start)}</strong></div>` : ''}
-              ${end ? `<div><small>Cierre</small><strong>${esc(end)}</strong></div>` : ''}
-              ${course.duration ? `<div><small>Duración</small><strong>${esc(course.duration)}</strong></div>` : ''}
-              ${course.scheduleText ? `<div><small>Horario</small><strong>${esc(course.scheduleText)}</strong></div>` : ''}
-              <div><small>Sesiones</small><strong>${academicSessions.length}</strong></div>
+      <div class="class-shell class-workspace class-dashboard">
+        ${renderCourseIndex(academicSessions, Boolean(personSummary || progress), Boolean(live), Boolean(evaluations.length), Boolean(certificate))}
+        <div class="class-content">
+          <nav class="class-breadcrumb" aria-label="Ubicación del curso">
+            <ol><li><a href="index.html">Inicio</a></li><li><a href="aula-virtual.html">Mis cursos</a></li><li aria-current="page">${esc(courseTitle)}</li></ol>
+          </nav>
+          <section class="class-hero">
+            <div class="class-hero-grid${cover ? ' has-cover' : ''}">
+              <div class="class-hero-copy">
+                <span class="class-kicker">${esc(course.type || 'Programa académico')}</span>
+                <h1>${esc(courseTitle)}</h1>
+                ${course.description ? `<p>${esc(course.description)}</p>` : ''}
+                <dl class="class-meta">
+                  ${start ? `<div><dt>Inicio</dt><dd>${esc(start)}</dd></div>` : ''}
+                  ${end ? `<div><dt>Cierre</dt><dd>${esc(end)}</dd></div>` : ''}
+                  ${course.duration ? `<div><dt>Duración</dt><dd>${esc(course.duration)}</dd></div>` : ''}
+                  ${course.scheduleText ? `<div><dt>Horario</dt><dd>${esc(course.scheduleText)}</dd></div>` : ''}
+                  <div><dt>Sesiones</dt><dd>${academicSessions.length}</dd></div>
+                </dl>
+              </div>
+              ${cover ? `<a class="class-cover" href="${esc(cover)}" target="_blank" rel="noopener" aria-label="Ver la portada del curso"><img src="${esc(cover)}" alt="" decoding="async"></a>` : ''}
             </div>
+          </section>
+          <nav class="class-mobile-links" aria-label="Accesos del curso">
+            <a href="#aula-sesiones">Sesiones</a>
+            ${evaluations.length ? '<a href="#aula-evaluaciones">Evaluaciones</a>' : ''}
+            ${certificate ? '<a href="#aula-certificado">Certificado</a>' : ''}
+            <a href="#aula-cronograma">Cronograma</a>
+          </nav>
+          ${live}
+          <div class="class-learning-layout">
+            <div class="class-learning">
+              <section id="aula-sesiones" class="class-panel resources-panel" tabindex="-1">
+                <div class="class-section-head"><h2>Sesiones y recursos</h2></div>
+                <div class="class-session-list">${renderSessions(course, academicSessions, now, todayKey)}</div>
+              </section>
+              ${evaluations.length ? `<section id="aula-evaluaciones" class="class-panel evaluation-panel" tabindex="-1"><div class="class-section-head"><h2>Evaluaciones del curso</h2>${evaluations.some(e => e.requiresAttemptCheck && !e.masterAccess) ? '<button type="button" class="class-btn secondary" data-refresh-attempts>Actualizar intentos</button>' : ''}</div>${renderEvaluations(evaluations)}</section>` : ''}
+              <section id="aula-cronograma" class="class-panel agenda-panel" tabindex="-1">
+                <div class="class-section-head"><h2>Cronograma del curso</h2></div>
+                ${renderAgenda(academicSessions, now, todayKey)}
+              </section>
+              ${renderAcademicInformation()}
+            </div>
+            ${certificate || personSummary || progress || community ? `<aside class="class-support" aria-label="Certificación, matrícula y comunidad">
+              ${certificate}
+              ${personSummary || progress ? `<section id="aula-resumen" aria-label="Avance y matrícula" tabindex="-1">
+                ${progress}
+                ${personSummary ? `<div class="student-summary-grid">${personSummary}</div>` : ''}
+              </section>` : ''}
+              ${community}
+            </aside>` : ''}
           </div>
         </div>
-      </section>
-
-      <div class="class-shell class-dashboard">
-        ${renderCourseIndex(academicSessions, Boolean(personSummary || progress), Boolean(live), Boolean(evaluations.length), Boolean(certificate))}
-        ${certificate}
-        ${personSummary || progress ? `<section id="aula-resumen" aria-label="Resumen del curso" tabindex="-1">
-          ${personSummary ? `<div class="student-summary-grid">${personSummary}</div>` : ''}
-          ${progress}
-        </section>` : ''}
-        ${live}
-        ${whatsappCard(course)}
-
-        <div class="class-layout">
-          <section id="aula-cronograma" class="class-panel agenda-panel" tabindex="-1">
-            <div class="class-section-head"><div><span class="eyebrow">Agenda académica</span><h2>Cronograma del curso</h2></div><p>Fechas y horarios actualizados del curso.</p></div>
-            ${renderAgenda(academicSessions, now, todayKey)}
-          </section>
-          <section id="aula-sesiones" class="class-panel resources-panel" tabindex="-1">
-            <div class="class-section-head"><div><span class="eyebrow">Aula de clases</span><h2>Sesiones y recursos</h2></div><p>Consulta grabaciones y materiales publicados por sesión.</p></div>
-            <div class="class-session-list">${renderSessions(course, academicSessions, now, todayKey)}</div>
-          </section>
-        </div>
-
-        ${evaluations.length ? `<section id="aula-evaluaciones" class="class-panel evaluation-panel" tabindex="-1"><div class="class-section-head"><div><span class="eyebrow">Evaluación académica</span><h2>Evaluaciones del curso</h2></div>${evaluations.some(e => e.requiresAttemptCheck && !e.masterAccess) ? '<button type="button" class="class-btn secondary" data-refresh-attempts>Actualizar intentos</button>' : ''}</div>${renderEvaluations(evaluations)}</section>` : ''}
-        ${renderAcademicInformation()}
       </div>`;
 
     root.hidden = false;
+    bindCourseIndex(root);
     bindCourseServices(course, root);
     bindCopyButtons(root);
     bindMaterialDownloadButtons(root);
@@ -934,6 +988,8 @@
     clearLegacyCourseCache(courseId, session);
     document.getElementById('dynamicLoading').hidden = true;
     renderCourse(course);
+    const anchor = window.location.hash.slice(1);
+    if (anchor.startsWith('aula-')) document.getElementById(anchor)?.scrollIntoView?.();
   }
 
   function checkDynamicCourse() {
