@@ -545,7 +545,10 @@
     window.clearTimeout(entry.timer);
     URL.revokeObjectURL(entry.url);
     entry.link.remove();
-    if (message && entry.feedback.isConnected) setMaterialFeedback(entry.feedback, message);
+    if (entry.feedback.isConnected) {
+      if (message) setMaterialFeedback(entry.feedback, message);
+      else entry.feedback.hidden = true;
+    }
   }
 
   function clearPreparedMaterials() {
