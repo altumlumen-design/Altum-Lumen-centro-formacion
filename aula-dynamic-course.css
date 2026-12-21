@@ -358,3 +358,34 @@
   .class-learning .class-section-head { align-items: flex-start; }
   .class-learning .class-btn { min-height: 44px; }
 }
+
+/* Downloads must fit within a resource card, including in the indexed layout. */
+.resource-progress-grid { container: session-resources / inline-size; }
+.resource-progress-grid > .session-additional-row { grid-column: 1 / -1; }
+.session-additional-row { grid-template-columns: 24px minmax(0, 1fr) minmax(0, auto); }
+.session-additional-copy strong, .session-additional-copy > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.session-additional-actions, .material-download-actions {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  min-width: 0;
+}
+.session-resource-state { align-items: start; flex-wrap: wrap; }
+.session-resource-copy { flex: 1 0 110px; }
+.session-resource-copy > div { min-width: 0; }
+.session-additional-actions .material-download-feedback,
+.material-download-actions .material-download-feedback {
+  max-width: 12rem;
+  width: auto;
+  font-size: .75rem;
+  line-height: 1.3;
+}
+@container session-resources (max-width: 360px) {
+  .session-additional-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .session-additional-actions { grid-column: 2; justify-items: start; }
+}

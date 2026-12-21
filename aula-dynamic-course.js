@@ -549,7 +549,7 @@
   }
 
   function clearPreparedMaterials() {
-    [...preparedMaterials].forEach(entry => releasePreparedMaterial(entry, 'Para guardar este archivo, vuelve a pulsar Descargar.'));
+    [...preparedMaterials].forEach(entry => releasePreparedMaterial(entry));
   }
 
   function materialFeedback(button) {
@@ -622,7 +622,7 @@
   function prepareMaterialDownload(button, feedback, payload, fallbackName, requestKey) {
     const blob = blobFromMaterialPayload(payload);
     while (preparedMaterials.size >= MATERIAL_READY_LIMIT) {
-      releasePreparedMaterial(preparedMaterials.values().next().value, 'Para guardar este archivo, vuelve a pulsar Descargar.');
+      releasePreparedMaterial(preparedMaterials.values().next().value, 'Vuelve a descargar.');
     }
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url;
@@ -632,13 +632,13 @@
     link.textContent = button.dataset.certificateId ? 'Guardar PDF' : 'Guardar archivo';
     link.setAttribute('aria-label', `Guardar archivo: ${link.download}`);
     link.dataset.materialSave = '';
-    setMaterialFeedback(feedback, 'Archivo preparado.');
+    setMaterialFeedback(feedback, 'Archivo listo.');
     feedback.appendChild(link);
     const deadline = button.dataset.certificateId ? Date.parse(payload.expiresDate) : NaN;
     const duration = Math.min(MATERIAL_READY_MS, Number.isFinite(deadline) ? Math.max(0, deadline - Date.now()) : MATERIAL_READY_MS);
     const entry = { url, link, feedback, button, key: requestKey, expiresAt: Date.now() + duration, timer: null };
     preparedMaterials.add(entry);
-    entry.timer = window.setTimeout(() => releasePreparedMaterial(entry, 'El enlace de descarga venció. Vuelve a pulsar Descargar para preparar el archivo.'), duration);
+    entry.timer = window.setTimeout(() => releasePreparedMaterial(entry, 'Vuelve a descargar.'), duration);
     link.addEventListener('click', event => {
       if (!entry.key || entry.key !== materialDownloadKey(button) || Date.now() >= entry.expiresAt) {
         event.preventDefault();
@@ -664,7 +664,7 @@
         const requestKey = materialDownloadKey(button);
         const prepared = [...preparedMaterials].find(entry => entry.button === button && requestKey && entry.key === requestKey && entry.expiresAt > Date.now() && entry.link.isConnected);
         if (prepared) {
-          setMaterialFeedback(feedback, 'Archivo preparado.');
+          setMaterialFeedback(feedback, 'Archivo listo.');
           try { prepared.link.click(); } catch (_error) {}
           return;
         }
